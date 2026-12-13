@@ -1,0 +1,77 @@
+/* Touch controls (joystick, jump / glide button). Sizes are in em of #ui's font-size (see ui/ui.css). */
+.cp-touch { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s ease; }
+.cp-touch.show { opacity: 1; }
+/* hidden (title, menus, keyboard in use): the invisible button must not swallow clicks meant for the canvas */
+.cp-touch:not(.show) .cp-jump { pointer-events: none; }
+
+/* ---- floating joystick: a zero-size anchor moved with a transform ---- */
+.cp-joy { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.cp-joy.rest {
+  left: calc(env(safe-area-inset-left, 0px) + 7.6em); top: auto;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 6.6em);
+  opacity: .5; transition: opacity .3s ease;
+}
+.cp-joy-ring {
+  position: absolute; left: -4.7em; top: -4.7em; width: 9.4em; height: 9.4em; border-radius: 50%; box-sizing: border-box;
+  background: radial-gradient(circle, rgba(255,255,255,.05) 38%, rgba(255,255,255,.2) 70%, rgba(190,225,255,.3) 100%);
+  border: .2em solid rgba(255,255,255,.8);
+  box-shadow: 0 0 0 .12em rgba(27,25,70,.42), inset 0 0 0 .1em rgba(27,25,70,.2), 0 .3em .9em rgba(20,20,80,.25);
+}
+/* four little direction ticks */
+.cp-joy-ring i { position: absolute; left: 50%; top: 50%; width: .5em; height: .5em; margin: -.25em; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 .08em rgba(27,25,70,.35); }
+.cp-joy-ring i:nth-child(1) { transform: translateY(-3.7em); }
+.cp-joy-ring i:nth-child(2) { transform: translateX(3.7em); }
+.cp-joy-ring i:nth-child(3) { transform: translateY(3.7em); }
+.cp-joy-ring i:nth-child(4) { transform: translateX(-3.7em); }
+.cp-joy-knob {
+  position: absolute; left: -2.2em; top: -2.2em; width: 4.4em; height: 4.4em; border-radius: 50%; box-sizing: border-box;
+  background: radial-gradient(circle at 38% 30%, #ffffff 0%, #eaf6ff 42%, #a9d4ff 100%);
+  border: .2em solid var(--ink, #1b1946);
+  box-shadow: 0 .3em 0 rgba(27,25,70,.55), 0 .55em 1em rgba(20,20,80,.35), inset 0 -.3em .4em rgba(70,130,220,.35);
+  will-change: transform;
+}
+.cp-joy.rest .cp-joy-knob { transition: transform .18s cubic-bezier(.3,1.6,.5,1); }
+
+/* ---- jump / glide button ---- */
+.cp-jump {
+  position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent;
+  right: calc(env(safe-area-inset-right, 0px) + 2.2em); bottom: calc(env(safe-area-inset-bottom, 0px) + 2.4em);
+  width: 7em; height: 7em; margin: 0; padding: 0; border-radius: 50%; box-sizing: border-box;
+  font: inherit; color: #fff; cursor: pointer; outline: none; -webkit-appearance: none; appearance: none;
+  border: .22em solid var(--ink, #1b1946);
+  background: radial-gradient(circle at 36% 26%, #fff6b8 0%, #ffd640 45%, #ff9f1c 100%);
+  box-shadow: 0 .42em 0 #b85e00, 0 .42em 0 .22em var(--ink, #1b1946), 0 .9em 1.2em rgba(20,20,80,.35), inset 0 .28em 0 rgba(255,255,255,.65), inset 0 -.5em .6em rgba(220,110,0,.35);
+  transition: transform .09s ease, box-shadow .09s ease, background .25s ease, filter .25s ease;
+}
+.cp-jump.down { transform: translateY(.3em) scale(.96); box-shadow: 0 .12em 0 #b85e00, 0 .12em 0 .22em var(--ink, #1b1946), 0 .3em .6em rgba(20,20,80,.35), inset 0 .28em 0 rgba(255,255,255,.65), inset 0 -.5em .6em rgba(220,110,0,.35); }
+.cp-jump.air {
+  background: radial-gradient(circle at 36% 26%, #e6fffb 0%, #66f0e0 45%, #19b8d8 100%);
+  box-shadow: 0 .42em 0 #0b7a9c, 0 .42em 0 .22em var(--ink, #1b1946), 0 .9em 1.2em rgba(20,20,80,.35), inset 0 .28em 0 rgba(255,255,255,.7), inset 0 -.5em .6em rgba(0,110,160,.35);
+}
+.cp-jump.air.down { box-shadow: 0 .12em 0 #0b7a9c, 0 .12em 0 .22em var(--ink, #1b1946), 0 .3em .6em rgba(20,20,80,.35), inset 0 .28em 0 rgba(255,255,255,.7), inset 0 -.5em .6em rgba(0,110,160,.35); }
+.cp-jump-ring {
+  position: absolute; inset: -.75em; border-radius: 50%; pointer-events: none;
+  border: .2em solid rgba(255,255,255,.75); opacity: 0; transform: scale(.85);
+}
+.cp-jump.air:not(.gliding) .cp-jump-ring { animation: cp-jump-invite 1s ease-out infinite; }
+.cp-jump.gliding { filter: brightness(1.08) saturate(1.15); }
+.cp-jump.gliding .cp-jump-ring { opacity: .9; transform: scale(1); border-color: rgba(140,255,240,.95); box-shadow: 0 0 1em rgba(90,240,255,.8); transition: opacity .2s, transform .2s; }
+@keyframes cp-jump-invite { 0% { opacity: .95; transform: scale(.86); } 100% { opacity: 0; transform: scale(1.22); } }
+.cp-jump-ico { position: absolute; left: 50%; top: 44%; width: 3.9em; height: 3.9em; margin: -1.95em; transition: transform .22s cubic-bezier(.3,1.7,.5,1), opacity .15s; pointer-events: none; }
+.cp-jump-ico .cp-ico { width: 100%; height: 100%; display: block; overflow: visible; }
+.cp-jump-ico.b { opacity: 0; transform: scale(.4) rotate(-25deg); }
+.cp-jump.air .cp-jump-ico.a { opacity: 0; transform: scale(.4) translateY(-1em); }
+.cp-jump.air .cp-jump-ico.b { opacity: 1; transform: none; }
+.cp-jump-label {
+  position: absolute; left: -1em; right: -1em; bottom: .62em; text-align: center; pointer-events: none;
+  font-size: .92em; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: #fff;
+  text-shadow: 0 .1em 0 var(--ink, #1b1946), .08em 0 0 var(--ink, #1b1946), -.08em 0 0 var(--ink, #1b1946), 0 -.08em 0 var(--ink, #1b1946),
+    .06em .06em 0 var(--ink, #1b1946), -.06em .06em 0 var(--ink, #1b1946), .06em -.06em 0 var(--ink, #1b1946), -.06em -.06em 0 var(--ink, #1b1946), 0 .18em 0 var(--ink, #1b1946);
+}
+
+/* portrait: bring the button a little higher, into the thumb's arc */
+@media (orientation: portrait) {
+  .cp-jump { right: calc(env(safe-area-inset-right, 0px) + 1.8em); bottom: calc(env(safe-area-inset-bottom, 0px) + 5.5em); }
+  .cp-joy.rest { left: calc(env(safe-area-inset-left, 0px) + 7em); bottom: calc(env(safe-area-inset-bottom, 0px) + 8.6em); }
+}
+canvas.cp-dragging { cursor: grabbing; }
