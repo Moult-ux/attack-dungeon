@@ -11,6 +11,14 @@ let ac: AudioContext | null = null;
 let muted = false;
 let failed = false;
 let birdTimer = 6;
+let ambienceIn = 0;
+
+// The mute preference is listened to from module load, not from init(): the interface module broadcasts the stored
+// preference during ITS init, which runs before ours.
+window.addEventListener('cite:mute', (e) => {
+  muted = !!(e as CustomEvent).detail;
+  try { synth?.setMuted(muted); } catch { /* ignore */ }
+});
 
 /** True when a sound can be scheduled right now. */
 const live = () => synth !== null && ac !== null && ac.state === 'running' && !muted;
@@ -60,11 +68,7 @@ export const audioModule: GameModule = {
     }
     ctx.events.on('game:start', () => { if (gestureActive()) unlock(); });
 
-    // --- mute + page visibility
-    window.addEventListener('cite:mute', (e) => {
-      muted = !!(e as CustomEvent).detail;
-      try { synth?.setMuted(muted); } catch { /* ignore */ }
-    });
+    // --- page visibility
     document.addEventListener('visibilitychange', () => {
       if (!ac) return;
       try {
@@ -87,23 +91,29 @@ export const audioModule: GameModule = {
   update(dt: number, ctx: GameContext) {
     if (!synth || !ac || ac.state !== 'running') return;
     try {
-      const p = ctx.player, lvl = ctx.level;
-      const speed = p.velocity.length();
-      // Wind: a calm bed on the title screen, stronger with altitude, speed and above all when gliding.
-      const altitude = Math.min(1, Math.max(0, (p.position.y - lvl.cloudY - 30) / 70));
-      let wind = 0.22 + 0.22 * altitude;
-      let glide = 0;
-      if (ctx.game.phase !== 'title' && ctx.game.phase !== 'loading') {
-        if (p.gliding) { glide = Math.min(1, 0.55 + speed / 30); wind += 0.4 * glide; }
-        else if (!p.grounded) wind += Math.min(0.45, speed / 45);
+      // Ten times a second is plenty for the ambience (and keeps the AudioParam timelines short).
+      ambienceIn -= dt;
+      if (ambienceIn <= 0) {
+        ambienceIn = 0.1;
+        const p = ctx.player, lvl = ctx.level;
+        const playing = ctx.game.phase === 'playing' || ctx.game.phase === 'won';
+        const speed = p.velocity.length();
+        // Wind: a calm bed on the title screen, stronger with altitude, speed and above all when gliding.
+        const altitude = Math.min(1, Math.max(0, (p.position.y - lvl.cloudY - 30) / 70));
+        let wind = 0.22 + 0.22 * altitude;
+        let glide = 0;
+        if (playing) {
+          if (p.gliding) { glide = Math.min(1, 0.55 + speed / 30); wind += 0.4 * glide; }
+          else if (!p.grounded) wind += Math.min(0.45, speed / 45);
+        }
+        synth.setAmbience(Math.min(1, wind), glide, playing && p.inUpdraft);
       }
-      synth.setAmbience(Math.min(1, wind), glide, p.inUpdraft && ctx.game.phase !== 'title');
 
       // A bird now and then while standing in the sun.
       birdTimer -= dt;
       if (birdTimer <= 0) {
         birdTimer = 4 + Math.random() * 9;
-        if (!muted && p.grounded && ctx.env.timeOfDay < 0.8) synth.chirp();
+        if (!muted && ctx.player.grounded && ctx.env.timeOfDay < 0.8) synth.chirp();
       }
     } catch { /* never let audio break the frame */ }
   },

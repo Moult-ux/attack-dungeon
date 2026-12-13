@@ -104,10 +104,10 @@ export class Pillars {
     const near: N = mix(0.1, 1, smoothstep(a2.z, a2.w, toCam.length())).mul(appear).mul(float(1).sub(k)).toVarying();
     const x2: N = q.x.mul(q.x);
     const body: N = exp(x2.mul(-4.5)).sub(0.0111).max(0);
-    const core: N = exp(x2.mul(-42));
+    const core: N = exp(x2.mul(-26));
     const rise: N = float(1).sub(v).max(0).pow(1.6).mul(smoothstep(0, 0.012, v));
     const shimmer: N = sin(v.mul(a0.w).mul(0.9).sub(uTime.mul(3.2)).add(a0.x)).mul(0.12).add(0.88);
-    const light: N = body.mul(0.55).add(core.mul(0.5)).mul(rise).mul(shimmer).mul(near);
+    const light: N = body.mul(0.55).add(core.mul(0.34)).mul(rise).mul(shimmer).mul(near);
     m.colorNode = a1.xyz.mul(light).mul(uDusk.mul(0.15).add(0.85));
     m.opacityNode = light.mul(0.16);
 

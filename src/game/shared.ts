@@ -26,7 +26,6 @@ export const FAR_FUTURE = 1e6;
 // turns every effect into the same white.
 export const PAL = {
   cyan: [0.03, 0.85, 1.35],
-  cyanDeep: [0.0, 0.22, 0.62],
   cyanHot: [0.25, 1.7, 2.4],
   magenta: [1.5, 0.03, 0.8],
   turquoise: [0.0, 1.25, 0.95],

@@ -1,8 +1,8 @@
 /**
  * The finale, triggered by the last crystal: the belfry beacon ignites (halo + beam of light + slowly turning
- * rays), stylised fireworks burst over the citadel and around the player, and dozens of sky lanterns rise from
- * every island. After the main show a calmer stream of fireworks and lanterns goes on for as long as the
- * player keeps flying around.
+ * rays), stylised fireworks burst over the citadel and around the player for SHOW_SECONDS and end on a bouquet,
+ * and dozens of sky lanterns rise from every island. After the main show a calmer stream of fireworks and
+ * lanterns goes on for as long as the player keeps flying around.
  *
  * Cost: rays 1 draw call, lanterns 2 (opaque paper bodies + additive halos), everything else reuses the shared
  * spark pool / glows / pillars. Lanterns are stateless (looping motion computed in the vertex shader).
@@ -12,14 +12,18 @@ import { attribute, cos, cross, exp, float, mix, normalize, positionGeometry, si
 import type { GameContext } from '../core/types';
 import { sfx } from '../audio';
 import type { Glows, Pillars } from './auras';
-import type { SparkPool } from './particles';
+import type { SparkOptions, SparkPool } from './particles';
 import { camPos, camRight, camUp, FAR_FUTURE, fxMesh, glowMaterial, PAL, prng, quadGeometry, rotY, uTime, type N, type RGB } from './shared';
 
 /** Height of the beacon above the walkable top of the belfry. */
-export const BEACON_HEIGHT = 5.2;
-/** Seconds of the dense firework show. */
-const SHOW_SECONDS = 12.5;
+const BEACON_HEIGHT = 5.2;
+/** Seconds of the dense firework show; it ends on a bouquet of rapid shells. The win is announced right after. */
+export const SHOW_SECONDS = 10.5;
 const LANTERN_PERIOD = 150;
+
+/** Scratch option objects, reused for every star (no garbage during the show). */
+const STAR: SparkOptions = { life: 1, size: 1, color: PAL.white };
+const GLITTER: SparkOptions = { life: 0.5, size: 0.8, color: PAL.white, drag: 3, gravity: 1.5 };
 
 const PALETTES: readonly (readonly [RGB, RGB])[] = [
   [PAL.gold, PAL.white],
@@ -234,81 +238,100 @@ export class Finale {
     }
     this.rocket(x, y, z, groundY);
 
-    if (t < SHOW_SECONDS - 1.6) this.nextBurst = now + 0.38 + Math.random() * 0.5;
-    else if (t < SHOW_SECONDS && this.bouquet < 5) { this.bouquet++; this.nextBurst = now + 0.2; } // final bouquet
+    // Rockets take about a second to climb: the bouquet is launched early enough to open as the show ends.
+    if (t < SHOW_SECONDS - 2.6) this.nextBurst = now + 0.38 + Math.random() * 0.5;
+    else if (this.bouquet < 6) { this.bouquet++; this.nextBurst = now + 0.22; } // final bouquet
     else this.nextBurst = now + 1.5 + Math.random() * 2; // afterglow, for as long as the player stays
   }
 
-  /** A rocket climbs from `groundY` and bursts at (x, y, z). Everything is emitted now with delayed start times. */
+  /** One star of a shell, with (sometimes) a glitter spark where it dies. All emitted now with delayed start times. */
+  private star(x: number, y: number, z: number, vx: number, vy: number, vz: number, at: number, o: SparkOptions, glitter: number): void {
+    const pool = this.pool;
+    o.delay = at;
+    pool.emit(x, y, z, vx, vy, vz, o);
+    if (Math.random() >= glitter) return;
+    // Same closed form as the vertex shader (linear drag + gravity, swirl around the vertical axis).
+    const k = Math.min(6, Math.max(0.05, o.drag ?? 1)), g = o.gravity ?? 0, t = o.life * (0.78 + Math.random() * 0.2);
+    const e = (1 - Math.exp(-k * t)) / k, gk = -g / k;
+    const dx = vx * e, dy = (vy - gk) * e + gk * t, dz = vz * e;
+    const a = (o.swirl ?? 0) * t, c = Math.cos(a), sn = Math.sin(a);
+    GLITTER.life = 0.35 + Math.random() * 0.45;
+    GLITTER.size = 0.7 + Math.random() * 0.5;
+    GLITTER.delay = at + t;
+    pool.emit(x + dx * c + dz * sn, y + dy, z + dz * c - dx * sn, 0, -0.6, 0, GLITTER);
+  }
+
+  /** A rocket climbs from `groundY` and bursts at (x, y, z). */
   private rocket(x: number, y: number, z: number, groundY: number): void {
     const pool = this.pool, p = this.ctx.player.position;
     const density = this.ctx.quality.density;
     const flight = 0.75 + Math.random() * 0.35;
     const lx = x + (Math.random() - 0.5) * 8, lz = z + (Math.random() - 0.5) * 8;
-    const TRAIL = 9;
+    const TRAIL = 10;
     for (let i = 0; i < TRAIL; i++) {
       const u = (i + 1) / TRAIL, e = 1 - (1 - u) * (1 - u);
-      pool.emit(lx + (x - lx) * e, groundY + (y - groundY) * e, lz + (z - lz) * e, 0, 4 * (1 - u), 0, {
-        life: 0.5, size: 0.55, color: PAL.goldHot, drag: 1.5, gravity: 3, streak: 0.12, delay: flight * u * 0.98,
+      pool.emit(lx + (x - lx) * e, groundY + (y - groundY) * e, lz + (z - lz) * e, (Math.random() - 0.5) * 1.5, 5 * (1 - u), (Math.random() - 0.5) * 1.5, {
+        life: 0.55, size: 0.6, color: PAL.goldHot, drag: 1.5, gravity: 3, streak: 0.14, delay: flight * u * 0.98,
       });
     }
 
     const [c1, c2] = PALETTES[Math.floor(Math.random() * PALETTES.length)];
     const kind = Math.random();
-    const count = Math.round(44 + 46 * density);
-    const power = 0.85 + Math.random() * 0.45;
+    const count = Math.round(64 + 70 * density);
+    const power = 0.85 + Math.random() * 0.4;
     // flash
-    pool.emit(x, y, z, 0, 0, 0, { life: 0.28, size: 13 * power, color: c1, delay: flight });
-    if (kind < 0.42) {
-      // peony: a full sphere, two-tone
+    pool.emit(x, y, z, 0, 0, 0, { life: 0.24, size: 13 * power, color: c1, delay: flight });
+    pool.emit(x, y, z, 0, 0, 0, { life: 0.18, size: 10 * power, color: PAL.white, delay: flight });
+    const S = STAR;
+    if (kind < 0.4) {
+      // peony: a full two-tone sphere, evenly spread (golden-angle spiral) so the shell reads as a ball
       for (let i = 0; i < count; i++) {
-        const cz = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - cz * cz), sp = (17 + Math.random() * 5) * power;
-        pool.emit(x, y, z, Math.cos(a) * s * sp, cz * sp, Math.sin(a) * s * sp, {
-          life: 1.5 + Math.random() * 0.8, size: 0.95 + Math.random() * 0.5, color: i % 4 === 0 ? c2 : c1, drag: 1.7, gravity: 2.4, streak: 0.1, delay: flight,
-        });
+        const cz = 1 - (2 * (i + 0.5)) / count, a = i * 2.39996 + Math.random() * 0.3, s = Math.sqrt(1 - cz * cz), sp = (25 + Math.random() * 4) * power;
+        S.life = 1.6 + Math.random() * 0.7; S.size = 1.25 + Math.random() * 0.5; S.color = i % 4 === 0 ? c2 : c1;
+        S.drag = 1.55; S.gravity = 2.6; S.swirl = 0; S.streak = 0.15;
+        this.star(x, y, z, Math.cos(a) * s * sp, cz * sp, Math.sin(a) * s * sp, flight, S, 0.3);
       }
-    } else if (kind < 0.64) {
-      // ring with a small heart
+    } else if (kind < 0.62) {
+      // tilted ring around a small heart
       const nx = Math.random() - 0.5, ny = 0.6 + Math.random() * 0.6, nz = Math.random() - 0.5;
       const nl = Math.hypot(nx, ny, nz), ax = nx / nl, ay = ny / nl, az = nz / nl;
       // basis of the ring plane
-      let ux = ay, uy = -ax, uz = 0; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+      let ux = ay, uy = -ax; const uz = 0, ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
       const vx = ay * uz - az * uy, vy = az * ux - ax * uz, vz = ax * uy - ay * ux;
-      const ringCount = Math.round(count * 0.6);
+      const ringCount = Math.round(count * 0.55);
       for (let i = 0; i < ringCount; i++) {
-        const a = (i / ringCount) * Math.PI * 2, sp = 20 * power, ca = Math.cos(a), sa = Math.sin(a);
-        pool.emit(x, y, z, (ux * ca + vx * sa) * sp, (uy * ca + vy * sa) * sp, (uz * ca + vz * sa) * sp, {
-          life: 1.7 + Math.random() * 0.4, size: 1.2, color: c1, drag: 1.7, gravity: 1.6, streak: 0.08, delay: flight,
-        });
+        const a = (i / ringCount) * Math.PI * 2, sp = 29 * power, ca = Math.cos(a), sa = Math.sin(a);
+        S.life = 1.8 + Math.random() * 0.4; S.size = 1.55; S.color = c1; S.drag = 1.6; S.gravity = 1.6; S.swirl = 0; S.streak = 0.12;
+        this.star(x, y, z, (ux * ca + vx * sa) * sp, (uy * ca + vy * sa) * sp, (uz * ca + vz * sa) * sp, flight, S, 0.25);
       }
       for (let i = 0; i < count - ringCount; i++) {
-        const cz = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - cz * cz), sp = (5 + Math.random() * 4) * power;
-        pool.emit(x, y, z, Math.cos(a) * s * sp, cz * sp, Math.sin(a) * s * sp, {
-          life: 1.2 + Math.random() * 0.6, size: 0.9, color: c2, drag: 1.5, gravity: 1.6, streak: 0.06, delay: flight,
-        });
+        const cz = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - cz * cz), sp = (8 + Math.random() * 5) * power;
+        S.life = 1.3 + Math.random() * 0.6; S.size = 1.1; S.color = c2; S.drag = 1.5; S.gravity = 1.6; S.swirl = 0; S.streak = 0.08;
+        this.star(x, y, z, Math.cos(a) * s * sp, cz * sp, Math.sin(a) * s * sp, flight, S, 0);
       }
     } else if (kind < 0.84) {
-      // willow: long golden tears
-      const n = Math.round(count * 0.75);
+      // willow: long golden tears that hang in the sky
+      const n = Math.round(count * 0.8);
       for (let i = 0; i < n; i++) {
-        const cz = Math.random() * 1.6 - 0.6, a = Math.random() * Math.PI * 2, s = Math.sqrt(Math.max(0, 1 - cz * cz)), sp = (11 + Math.random() * 5) * power;
-        pool.emit(x, y, z, Math.cos(a) * s * sp, cz * sp, Math.sin(a) * s * sp, {
-          life: 2.4 + Math.random() * 0.9, size: 0.85 + Math.random() * 0.3, color: i % 5 === 0 ? PAL.white : PAL.gold, drag: 0.95, gravity: 5, streak: 0.3, delay: flight,
-        });
+        const cz = Math.random() * 1.6 - 0.6, a = Math.random() * Math.PI * 2, s = Math.sqrt(Math.max(0, 1 - cz * cz)), sp = (15 + Math.random() * 7) * power;
+        S.life = 2.6 + Math.random() * 1.0; S.size = 1.0 + Math.random() * 0.35; S.color = i % 5 === 0 ? PAL.white : PAL.gold;
+        S.drag = 0.95; S.gravity = 5.5; S.swirl = 0; S.streak = 0.42;
+        this.star(x, y, z, Math.cos(a) * s * sp, cz * sp, Math.sin(a) * s * sp, flight, S, 0.45);
       }
     } else {
       // pinwheel: the whole shell swirls around the vertical axis
       const dir = Math.random() < 0.5 ? 1 : -1;
       for (let i = 0; i < count; i++) {
-        const cz = Math.random() * 1.2 - 0.6, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - cz * cz), sp = (13 + Math.random() * 6) * power;
-        pool.emit(x, y, z, Math.cos(a) * s * sp, cz * sp, Math.sin(a) * s * sp, {
-          life: 1.8 + Math.random() * 0.6, size: 1.0, color: i % 2 ? c1 : c2, drag: 1.5, gravity: 1.2, swirl: dir * 1.9, streak: 0.12, delay: flight,
-        });
+        const cz = Math.random() * 1.2 - 0.6, a = Math.random() * Math.PI * 2, s = Math.sqrt(1 - cz * cz), sp = (19 + Math.random() * 8) * power;
+        S.life = 1.9 + Math.random() * 0.6; S.size = 1.3; S.color = i % 2 ? c1 : c2; S.drag = 1.5; S.gravity = 1.2; S.swirl = dir * 1.9; S.streak = 0.16;
+        this.star(x, y, z, Math.cos(a) * s * sp, cz * sp, Math.sin(a) * s * sp, flight, S, 0.2);
       }
     }
 
     const dist = Math.hypot(x - p.x, y - p.y, z - p.z);
-    const loud = Math.min(1, Math.max(0.2, 1.15 - dist / 150));
+    // Quieter once the main show is over: the afterglow should not drown the win screen.
+    const calm = this.ctx.elapsed - this.t0 > SHOW_SECONDS + 2 ? 0.55 : 1;
+    const loud = Math.min(1, Math.max(0.2, 1.15 - dist / 150)) * calm;
     sfx.launch(0, loud * 0.7);
     sfx.firework(flight + Math.min(0.5, dist / 340), loud);
   }

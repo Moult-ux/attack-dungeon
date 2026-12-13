@@ -89,6 +89,9 @@ export class Crystals {
   private gemState: THREE.InstancedBufferAttribute;
   private haloState: THREE.InstancedBufferAttribute | null = null;
   private haloIndex = new Map<number, number>();
+  private meshes: THREE.Mesh[] = [];
+  private remaining = 0;
+  private hideAt = FAR_FUTURE;
 
   constructor(ctx: GameContext, private glows: Glows, private pillars: Pillars, private circles: Circles) {
     const list = ctx.level.crystals;
@@ -129,14 +132,18 @@ export class Crystals {
     const fresnel: N = pow(float(1).sub(ndv), 3);
     const heart: N = pow(dot(normalize(mix(nSmooth, nFlat, 0.3)), view).clamp(0, 1), 3.6);
     const sky: N = nFlat.y.mul(0.5).add(0.5);
-    const body: N = mix(vec3(...PAL.cyanDeep), vec3(0.0, 0.62, 1.0), sky.mul(0.75).add(orb.w.mul(0.4)));
+    // Deep sapphire in the facets that look down, bright cyan in those that catch the sky; every facet a little different.
+    const body: N = mix(vec3(0.0, 0.1, 0.46), vec3(0.0, 0.5, 0.95), sky.mul(0.62).add(orb.w.mul(0.42)).clamp(0, 1));
     const refl: N = reflect(view.negate(), nFlat);
     const glint: N = pow(dot(refl, uSun).clamp(0, 1), 9).add(pow(dot(refl, normalize(vec3(-0.35, 0.8, 0.45))).clamp(0, 1), 12).mul(0.5));
-    const lit: N = mix(body, vec3(...PAL.magenta), heart.mul(float(1).sub(isShard.mul(0.55))))
-      .add(vec3(0.1, 1.0, 1.5).mul(fresnel.mul(0.9)))
-      .add(vec3(0.3, 0.6, 0.7).mul(glint));
-    gem.colorNode = lit.mul(uDusk.mul(0.15).add(1));
-    ctx.scene.add(fxMesh(g, gem, 'crystals'));
+    // A band of light that keeps sweeping up through the stone: facets flash one after the other.
+    const sweep: N = pow(sin(local.y.mul(2.6).sub(uTime.mul(1.7)).add(phase).add(orb.w.mul(1.2))).mul(0.5).add(0.5), 10);
+    const lit: N = mix(body, vec3(1.2, 0.02, 0.66), heart.mul(float(1).sub(isShard.mul(0.55))))
+      .add(vec3(0.15, 1.3, 2.1).mul(fresnel.mul(1.25)))
+      .add(vec3(0.5, 0.9, 1.0).mul(glint))
+      .add(vec3(0.35, 1.0, 1.25).mul(sweep.mul(0.5)));
+    gem.colorNode = lit.mul(uDusk.mul(0.25).add(1));
+    this.meshes.push(fxMesh(g, gem, 'crystals'));
 
     // ------------------------------------------------------------ armillary rings around airborne crystals
     const air = list.map((c, i) => (c.airborne ? i : -1)).filter((i) => i >= 0);
@@ -166,15 +173,18 @@ export class Crystals {
       const base: N = mix(vec3(...PAL.gold), vec3(...PAL.turquoise), ring.x);
       const hot: N = mix(vec3(...PAL.goldHot), vec3(...PAL.cyanHot), ring.x);
       halo.colorNode = base.mul(round).mul(0.85).add(hot.mul(comet).mul(1.1)).mul(uDusk.mul(0.45).add(1));
-      ctx.scene.add(fxMesh(hg, halo, 'crystal-halos'));
+      this.meshes.push(fxMesh(hg, halo, 'crystal-halos'));
     }
+
+    ctx.scene.add(...this.meshes);
+    this.remaining = count;
 
     // ------------------------------------------------------------ auras
     list.forEach((c, i) => {
       const [x, y, z] = c.position;
       const phase = (i * 2.399) % (Math.PI * 2);
       const glow = this.glows.add(x, y, z, c.airborne ? 4.4 : 3.3, PAL.cyan, { phase, bob: 0.14 });
-      const pillar = this.pillars.add(x, y - 0.2, z, c.airborne ? 46 : 62, 1.15, [0.12, 1.1, 1.7], { nearStart: 14, nearEnd: 52 });
+      const pillar = this.pillars.add(x, y - 0.2, z, c.airborne ? 46 : 62, 1.5, [0.12, 1.1, 1.7], { nearStart: 14, nearEnd: 52 });
       // Ground crystals get their circle in settle(), once the collision world can tell where the ground is.
       const circle = c.airborne ? -1 : this.circles.add(x, y - 1.24, z, 1.25, [0, 1, 0], [0.0, 0.7, 1.15], [1.35, 0.04, 0.75], 12, i * 0.37);
       this.items.push({ id: c.id, airborne: c.airborne, pos: new THREE.Vector3(x, y, z), taken: false, glow, pillar, circle });
@@ -194,10 +204,17 @@ export class Crystals {
     }
   }
 
+  /** Once per frame: stop drawing the gems when every one of them is gone. */
+  update(now: number): void {
+    if (now >= this.hideAt) { for (const m of this.meshes) m.visible = false; this.hideAt = FAR_FUTURE; }
+  }
+
   /** Start the pickup animation of crystal `i` at time `now`. */
   collect(i: number, now: number): void {
     const it = this.items[i];
+    if (it.taken) return;
     it.taken = true;
+    if (--this.remaining === 0) this.hideAt = now + 1.2; // nothing left to draw once the last pickup animation is over
     this.gemState.setX(i, now);
     this.gemState.needsUpdate = true;
     const hi = this.haloIndex.get(i);

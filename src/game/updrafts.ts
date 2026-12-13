@@ -16,24 +16,25 @@ export function createUpdrafts(ctx: GameContext, pillars: Pillars, circles: Circ
   if (!ups.length) return;
   const rnd = prng(7);
   const density = ctx.quality.density;
-  const ribbonsPer = Math.round(4 + 5 * density); // 6 (low) .. 9 (high)
-  const motesPer = Math.round(10 + 22 * density);
+  const ribbonsPer = Math.round(8 + 8 * density); // 11 (low) .. 16 (high)
+  const motesPer = Math.round(16 + 30 * density);
 
   // ------------------------------------------------------------ ribbons (one merged strip mesh)
   {
     const pos: number[] = [], u0: number[] = [], u1: number[] = [], index: number[] = [];
     for (const up of ups) {
       for (let r = 0; r < ribbonsPer; r++) {
+        // 0 turquoise spiral · 1 gold spiral · 2 thin fast streak of rising air · 3 wide faint sheet of wind
+        const kind = r % 8 === 3 ? 3 : r % 4 === 1 ? 2 : r % 3 === 2 ? 1 : 0;
         const seed = rnd() * 10 + r;
-        const speed = up.strength * (0.55 + rnd() * 0.35);
-        const turns = (1.1 + rnd() * 1.3) * (up.height / 40) * (rnd() < 0.5 ? 1 : -1);
-        const gold = r % 3 === 2 ? 1 : 0;
+        const speed = up.strength * (0.55 + rnd() * 0.35) * (kind === 2 ? 1.5 : 1);
+        const turns = kind === 2 ? (rnd() - 0.5) * 0.5 : (1.1 + rnd() * 1.3) * (up.height / 40) * (rnd() < 0.5 ? 1 : -1);
         const base = pos.length / 3;
         for (let s = 0; s <= SEGMENTS; s++) {
           for (const v of [-1, 1]) {
             pos.push(s / SEGMENTS, v, seed);
             u0.push(up.base[0], up.base[1], up.base[2], up.radius);
-            u1.push(up.height, speed, turns, gold);
+            u1.push(up.height, speed, turns, kind);
           }
           if (s < SEGMENTS) { const a = base + s * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
         }
@@ -47,11 +48,14 @@ export function createUpdrafts(ctx: GameContext, pillars: Pillars, circles: Circ
 
     const q: N = positionGeometry, a0: N = attribute('aU0', 'vec4'), a1: N = attribute('aU1', 'vec4');
     const u: N = q.x, v: N = q.y, seed: N = q.z;
-    const height: N = a1.x;
-    const len: N = hash1(seed).mul(0.2).add(0.26); // ribbon length, as a fraction of the column
+    const height: N = a1.x, kind: N = a1.w;
+    const gold: N = step(0.5, kind).mul(step(kind, 1.5));
+    const streak: N = step(1.5, kind).mul(step(kind, 2.5));
+    const sheet: N = step(2.5, kind);
+    const len: N = hash1(seed).mul(0.2).add(0.26).add(streak.mul(0.12)); // ribbon length, as a fraction of the column
     const head: N = seed.mul(13.7).add(uTime.mul(a1.y).div(height)).fract(); // loops 0 -> 1
     const baseAngle: N = seed.mul(20.7).add(uTime.mul(0.35));
-    const lane: N = hash1(seed.add(0.37)).mul(0.42).add(0.5);
+    const lane: N = mix(hash1(seed.add(0.37)).mul(0.42).add(0.5), hash1(seed.add(0.37)).mul(0.7).add(0.15), streak);
     const at = (uu: N): { p: N; yN: N } => {
       const yN: N = head.mul(len.add(1)).sub(len).add(uu.mul(len));
       const ang: N = baseAngle.add(yN.mul(a1.z).mul(Math.PI * 2));
@@ -62,9 +66,7 @@ export function createUpdrafts(ctx: GameContext, pillars: Pillars, circles: Circ
     const tangent: N = normalize(ahead.p.sub(here.p));
     const side: N = normalize(cross(tangent, normalize(camPos.sub(here.p))));
     const taper: N = sin(u.mul(Math.PI)).max(0).pow(0.55); // max(0): sin(PI) is slightly negative in float and pow would give NaN
-    // Every few ribbons is a wide, faint sheet of wind that gives the column some volume.
-    const sheet: N = step(0.72, hash1(seed.add(5.3)));
-    const width: N = hash1(seed.add(1.9)).mul(0.25).add(0.32).mul(sheet.mul(2.2).add(1)).mul(taper);
+    const width: N = hash1(seed.add(1.9)).mul(0.28).add(0.38).mul(sheet.mul(2.4).add(1)).mul(streak.mul(-0.72).add(1)).mul(taper);
     const m = glowMaterial();
     m.positionNode = here.p.add(side.mul(v).mul(width));
 
@@ -73,10 +75,12 @@ export function createUpdrafts(ctx: GameContext, pillars: Pillars, circles: Circ
     const soft: N = across.mul(mix(float(1), across, sheet));
     const core: N = exp(v.mul(v).mul(-9));
     const along: N = mix(0.3, 1, u.mul(u));
-    const tint: N = mix(vec3(0.0, 0.85, 0.66), vec3(1.25, 0.68, 0.03), a1.w);
+    const tint: N = mix(mix(vec3(0.0, 0.85, 0.66), vec3(1.25, 0.68, 0.03), gold), vec3(0.35, 1.0, 0.9), streak);
     const light: N = soft.mul(along).mul(column).mul(sheet.mul(-0.6).add(1).toVarying());
-    m.colorNode = tint.mul(light).mul(core.mul(0.5).add(0.8)).mul(uDusk.mul(0.9).add(1));
-    m.opacityNode = light.mul(uDusk.mul(-0.35).add(0.85));
+    // A pale hot centre line keeps the ribbons readable against the bright midday sky; at dusk the bloom does that job.
+    const hot: N = vec3(0.75, 0.9, 0.8).mul(core.mul(core)).mul(uDusk.mul(-0.6).add(0.75)).mul(float(1).sub(sheet));
+    m.colorNode = tint.mul(core.mul(0.5).add(0.8)).add(hot).mul(light).mul(uDusk.mul(0.9).add(1));
+    m.opacityNode = light.mul(uDusk.mul(-0.35).add(0.9));
     ctx.scene.add(fxMesh(g, m, 'updraft-ribbons', 25));
   }
 
@@ -91,7 +95,7 @@ export function createUpdrafts(ctx: GameContext, pillars: Pillars, circles: Circ
     for (const up of ups) {
       for (let k = 0; k < motesPer; k++, i++) {
         m0.setXYZW(i, up.base[0], up.base[1], up.base[2], up.radius);
-        m1.setXYZW(i, up.height, up.strength * (0.35 + rnd() * 0.5), rnd() * 50, 0.2 + rnd() * 0.26);
+        m1.setXYZW(i, up.height, up.strength * (0.35 + rnd() * 0.5), rnd() * 50, 0.26 + rnd() * 0.3);
       }
     }
     const q: N = positionGeometry, a0: N = attribute('aM0', 'vec4'), a1: N = attribute('aM1', 'vec4');
@@ -118,7 +122,7 @@ export function createUpdrafts(ctx: GameContext, pillars: Pillars, circles: Circ
   // ------------------------------------------------------------ shaft of light + rune circle
   ups.forEach((up, i) => {
     const [x, y, z] = up.base;
-    pillars.add(x, y, z, up.height * 1.08, up.radius * 2.1, [0.0, 0.75, 0.58]);
+    pillars.add(x, y, z, up.height * 1.08, up.radius * 2.3, [0.0, 1.0, 0.78]);
     circles.add(x, y + 0.08, z, up.radius * 1.12, [0, 1, 0], PAL.turquoise, PAL.gold, 20, 0.21 + i * 0.31);
   });
 }
