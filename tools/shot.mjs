@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+/**
+ * Screenshot / smoke-test tool. Starts its own Vite server on a free port, opens the game in headless
+ * Chromium (software GPU — slow but faithful), runs optional JS, saves PNG(s), prints console errors + stats.
+ *
+ *   node tools/shot.mjs --out shots/a.png [options]
+ *
+ *   --backend webgl|webgpu     default webgl (adds ?webgl=1). webgpu uses the SwiftShader WebGPU adapter.
+ *   --device desktop|mobile|portrait   desktop 1280x720 · mobile 844x390 touch · portrait 390x844 touch
+ *   --size WxH                 override viewport size
+ *   --params "q=low&x=1"       extra URL params (q=low|medium|high, touch=1)
+ *   --title                    keep the title screen (default: __game.start() is called)
+ *   --eval "js"                run in the page after start (e.g. "__game.teleport(0,90,-8); __game.setTimeOfDay(1)")
+ *   --cam "px,py,pz,tx,ty,tz"  fixed camera (shortcut for __game.cam)
+ *   --wait ms                  settle time after eval before the screenshot (default 2500)
+ *   --keys "KeyW:1500,Space:200"   hold keys in sequence (code:ms) before the screenshot
+ *   --burst n --every ms       take n screenshots (out-0.png, out-1.png…) spaced by ms
+ *   --dist                     test the production build (dist/) instead of the dev server
+ *   --dsf n                    device scale factor (default 1)
+ */
+import { createRequire } from 'node:module';
+import { createServer, preview } from 'vite';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Playwright is pre-installed globally (resolved through NODE_PATH, which only CommonJS require honours).
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const argv = process.argv.slice(2);
+const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i < 0 ? def : (argv[i + 1]?.startsWith('--') || argv[i + 1] === undefined ? true : argv[i + 1]); };
+const out = resolve(root, opt('out', 'shots/shot.png'));
+const backend = opt('backend', 'webgl');
+const device = opt('device', 'desktop');
+const wait = +opt('wait', 2500);
+const sizes = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] };
+const [w, h] = opt('size') ? String(opt('size')).split('x').map(Number) : sizes[device] ?? sizes.desktop;
+const touch = device !== 'desktop';
+
+const port = 5200 + Math.floor(Math.random() * 2000);
+const server = opt('dist')
+  ? await preview({ root, preview: { port, strictPort: false }, logLevel: 'silent' })
+  : await createServer({ root, server: { port, strictPort: false, hmr: false }, logLevel: 'silent', clearScreen: false });
+if (!opt('dist')) await server.listen();
+const base = (server.resolvedUrls?.local?.[0] ?? `http://localhost:${port}/`);
+
+const browser = await chromium.launch({
+  args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +opt('dsf', 1), hasTouch: touch, isMobile: touch });
+const page = await context.newPage();
+const problems = [];
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`[${m.type()}] ${m.text()}`); });
+page.on('pageerror', (e) => problems.push(`[pageerror] ${e.message}`));
+page.on('requestfailed', (r) => problems.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
+page.on('response', (r) => { if (r.status() >= 400) problems.push(`[http ${r.status()}] ${r.url()}`); });
+
+const params = new URLSearchParams(opt('params', '') === true ? '' : opt('params', ''));
+if (backend === 'webgl') params.set('webgl', '1');
+if (touch) params.set('touch', '1');
+let code = 0;
+try {
+  const t0 = Date.now();
+  await page.goto(`${base}?${params}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 180_000 });
+  const loadMs = Date.now() - t0;
+  if (!opt('title')) await page.evaluate(() => window.__game.start());
+  if (opt('cam')) await page.evaluate((c) => window.__game.cam(...c), String(opt('cam')).split(',').map(Number));
+  if (opt('eval')) await page.evaluate(String(opt('eval')));
+  if (opt('keys')) {
+    for (const part of String(opt('keys')).split(',')) {
+      const [key, ms] = part.split(':');
+      await page.keyboard.down(key); await page.waitForTimeout(+ms || 200); await page.keyboard.up(key);
+    }
+  }
+  await page.waitForTimeout(wait);
+  mkdirSync(dirname(out), { recursive: true });
+  const burst = +opt('burst', 1), every = +opt('every', 500);
+  for (let i = 0; i < burst; i++) {
+    const file = burst > 1 ? out.replace(/\.png$/, `-${i}.png`) : out;
+    await page.screenshot({ path: file });
+    console.log('saved', file);
+    if (i < burst - 1) await page.waitForTimeout(every);
+  }
+  // Rough frame time under software rendering (NOT representative of real devices; use draw calls/triangles as the budget).
+  const frameMs = await page.evaluate(() => new Promise((res) => { let n = 0; const t = performance.now(); const f = () => (++n === 5 ? res((performance.now() - t) / 5) : requestAnimationFrame(f)); requestAnimationFrame(f); }));
+  console.log('info', JSON.stringify({ loadMs, swiftshaderFrameMs: Math.round(frameMs), viewport: `${w}x${h}`, ...(await page.evaluate(() => window.__game.info())) }));
+} catch (e) {
+  code = 1;
+  console.log('FAILED', e.message);
+  try { await page.screenshot({ path: out.replace(/\.png$/, '-failed.png') }); console.log('saved', out.replace(/\.png$/, '-failed.png')); } catch {}
+}
+console.log(problems.length ? `problems (${problems.length}):\n` + [...new Set(problems)].slice(0, 40).join('\n') : 'no console errors/warnings');
+await browser.close();
+await (server.close?.() ?? server.httpServer?.close());
+process.exit(code);

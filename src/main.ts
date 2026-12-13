@@ -1,0 +1,91 @@
+import * as THREE from 'three/webgpu';
+import type { GameContext, GameModule } from './core/types';
+import { LEVEL } from './core/level';
+import { createEventBus } from './core/events';
+import { detectQuality } from './core/quality';
+import { createAssets } from './core/assets';
+import { installDebug } from './core/debug';
+import { createRender } from './render';
+import { createCollisionWorld } from './physics';
+import { inputModule } from './input';
+import { gameModule } from './game';
+import { playerModule } from './player';
+import { worldModule } from './world';
+import { cityModule } from './city';
+import { uiModule } from './ui';
+import { audioModule } from './audio';
+
+async function boot() {
+  const canvas = document.getElementById('game') as HTMLCanvasElement;
+  const uiRoot = document.getElementById('ui') as HTMLElement;
+  const bootEl = document.getElementById('boot')!;
+  const quality = detectQuality();
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 1200);
+  camera.position.set(20, 70, 40);
+
+  const ctx: GameContext = {
+    canvas, uiRoot, scene, camera, quality,
+    render: null as any,
+    assets: createAssets(),
+    level: LEVEL,
+    events: createEventBus(),
+    input: { move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, jumpHeld: false, jumpPressed: false, lastDevice: quality.isTouch ? 'touch' : 'keyboard' },
+    collision: createCollisionWorld(),
+    player: {
+      position: new THREE.Vector3(...LEVEL.spawn.position), velocity: new THREE.Vector3(), yaw: LEVEL.spawn.yaw,
+      grounded: false, gliding: false, inUpdraft: false, lastIsland: 'citadel', object: null, controllable: false,
+      teleport() {}, respawn() {},
+    },
+    env: { timeOfDay: 0, timeOfDayTarget: 0, sunDirection: new THREE.Vector3(0.5, 0.8, 0.3).normalize(), wind: { x: 1, z: 0, strength: 0.5 } },
+    game: { phase: 'loading', collected: new Set(), total: LEVEL.crystals.length, runTime: 0, start() {} },
+    elapsed: 0,
+    cameraOverride: null,
+  };
+
+  ctx.render = await createRender(ctx);
+
+  // Fixed init + update order. Do not reorder without checking ARCHITECTURE.md.
+  const modules: GameModule[] = [inputModule, gameModule, playerModule, worldModule, cityModule, uiModule, audioModule];
+  for (const m of modules) await m.init(ctx);
+  ctx.collision.build();
+  for (const m of modules) m.start?.(ctx);
+
+  const onResize = () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    ctx.render.resize();
+  };
+  addEventListener('resize', onResize);
+  addEventListener('orientationchange', onResize);
+  onResize();
+
+  const debug = installDebug(ctx);
+  if (ctx.game.phase === 'loading') ctx.game.phase = 'title';
+
+  let last = performance.now();
+  let frames = 0;
+  ctx.render.renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const dt = Math.min((now - last) / 1000, 1 / 20);
+    last = now;
+    ctx.elapsed += dt;
+    for (const m of modules) m.update?.(dt, ctx);
+    // End of frame: one-shot input values are consumed.
+    ctx.input.jumpPressed = false;
+    ctx.input.look.x = 0; ctx.input.look.y = 0;
+    if (ctx.cameraOverride) {
+      camera.position.copy(ctx.cameraOverride.position);
+      camera.lookAt(ctx.cameraOverride.target);
+    }
+    ctx.render.render();
+    if (++frames === 3) { bootEl.classList.add('hidden'); debug.ready = true; }
+  });
+}
+
+boot().catch((err) => {
+  console.error(err);
+  const t = document.getElementById('boot-text');
+  if (t) t.textContent = 'Oups, le jeu n\'a pas pu démarrer : ' + (err?.message ?? err);
+});
