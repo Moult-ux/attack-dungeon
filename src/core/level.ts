@@ -90,7 +90,7 @@ const tower: Tower = { base: [-8, 60, -8], radius: 4.5, height: 30, platformRadi
 
 const updrafts: Updraft[] = [
   // Magic lift beside the belfry: the way up to the launch platform (top at y = 90).
-  { id: 'u_tower', base: [-0.5, 60, -8], radius: 2.6, height: 35, strength: 12 },
+  { id: 'u_tower', base: [0.6, 60, -8], radius: 2.2, height: 35, strength: 12 },
   // Ways back up from the two low islands.
   { id: 'u_garden', base: [-21, 40, -62], radius: 3, height: 42, strength: 14 },
   { id: 'u_mage', base: [21, 36, 66], radius: 3, height: 58, strength: 14 },
@@ -99,7 +99,7 @@ const updrafts: Updraft[] = [
 const crystals: Crystal[] = [
   { id: 'c_plaza', position: [5, 61.3, 7], airborne: false },
   { id: 'c_tower', position: [-8, 91.4, -8], airborne: false },
-  { id: 'c_bridge', position: mid(bridges[0].from, bridges[0].to, 1.4), airborne: false },
+  { id: 'c_bridge', position: mid(bridges[0].from, bridges[0].to, 0.6), airborne: false },
   { id: 'c_market', position: [70, 53.3, -26], airborne: false },
   { id: 'c_air_market', position: [30, 73, -14], airborne: true },
   { id: 'c_mill', position: [-65, 55.3, 33], airborne: false },

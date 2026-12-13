@@ -46,13 +46,14 @@ if (!opt('dist')) await server.listen();
 const base = (server.resolvedUrls?.local?.[0] ?? `http://localhost:${port}/`);
 
 const browser = await chromium.launch({
-  args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  // These exact flags matter: with --use-angle=swiftshader the WebGPU device is lost at the first canvas present (blank screenshots).
+  args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=vulkan', '--use-vulkan=swiftshader', '--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan', '--use-webgpu-adapter=swiftshader'],
 });
 const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +opt('dsf', 1), hasTouch: touch, isMobile: touch });
 const page = await context.newPage();
 const problems = [];
 // Software-GPU noise that says nothing about the game.
-const NOISE = /GPU stall due to ReadPixels|Instance dropped in popErrorScope/;
+const NOISE = /GPU stall due to ReadPixels/;
 page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !NOISE.test(m.text())) problems.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', (e) => { if (!NOISE.test(e.message)) problems.push(`[pageerror] ${e.message}`); });
 page.on('requestfailed', (r) => problems.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
