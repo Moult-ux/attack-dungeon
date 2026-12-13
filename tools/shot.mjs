@@ -18,7 +18,7 @@
  *   --dist                     test the production build (dist/) instead of the dev server
  *   --dsf n                    device scale factor (default 1)
  *   --script file.mjs          run a scenario instead of the single screenshot: the file default-exports
- *                              async ({ page, shot(name), info(), sleep(ms), ev(js), log, out, dir }) => {…}
+ *                              async ({ page, shot(name), info(), sleep(ms), frames(n), ev(js), log, out, dir }) => {…}
  *                              (shot() saves <dir>/<name>.png). Used for playthroughs and input tests.
  */
 import { createRequire } from 'node:module';
@@ -63,6 +63,24 @@ page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning')
 page.on('pageerror', (e) => { if (!NOISE.test(e.message)) problems.push(`[pageerror] ${e.message}`); });
 page.on('requestfailed', (r) => problems.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
 page.on('response', (r) => { if (r.status() >= 400) problems.push(`[http ${r.status()}] ${r.url()}`); });
+// The game must be self-contained (strict CSP in the host iframe): any request leaving the page's origin, and any
+// WebAssembly, is a failure.
+const requests = { total: 0, bytes: 0 };
+page.on('request', (r) => {
+  requests.total++;
+  const u = r.url();
+  if (/^(data|blob):/.test(u)) return;
+  if (!u.startsWith(new URL(base).origin)) problems.push(`[external request] ${u}`);
+  if (/\.wasm(\?|$)/.test(u)) problems.push(`[wasm request] ${u}`);
+});
+await page.addInitScript(() => {
+  const W = window.WebAssembly;
+  if (!W) return;
+  for (const k of ['instantiate', 'instantiateStreaming', 'compile', 'compileStreaming']) {
+    const orig = W[k];
+    if (typeof orig === 'function') W[k] = function (...a) { console.error('WebAssembly.' + k + ' was called'); return orig.apply(this, a); };
+  }
+});
 
 const params = new URLSearchParams(opt('params', '') === true ? '' : opt('params', ''));
 if (backend === 'webgl') params.set('webgl', '1');
@@ -92,6 +110,8 @@ try {
       page, out, dir, context,
       log: (...a) => console.log(...a),
       sleep: (ms) => page.waitForTimeout(ms),
+      /** Wait until the game has drawn `n` more frames. */
+      frames: async (n) => { const f0 = await page.evaluate(() => window.__game.frame); await page.waitForFunction(([f, k]) => window.__game.frame >= f + k, [f0, n], { timeout: 600_000, polling: 50 }); },
       ev: (js) => page.evaluate(js),
       info: () => page.evaluate(() => window.__game.info()),
       shot: async (name) => { const f = resolve(dir, name + '.png'); await page.screenshot({ path: f, timeout: 180000 }); console.log('saved', f); return f; },
@@ -113,6 +133,7 @@ try {
   console.log('FAILED', e.message);
   try { await page.screenshot({ path: out.replace(/\.png$/, '-failed.png') }); console.log('saved', out.replace(/\.png$/, '-failed.png')); } catch {}
 }
+console.log('requests', requests.total, '(all same-origin unless listed below)');
 console.log(problems.length ? `problems (${problems.length}):\n` + [...new Set(problems)].slice(0, 40).join('\n') : 'no console errors/warnings');
 // Do not wait for graceful shutdowns: the software GPU process can take a minute to exit.
 setTimeout(() => process.exit(code), 3000).unref?.();

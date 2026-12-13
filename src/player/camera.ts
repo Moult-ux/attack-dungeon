@@ -58,6 +58,9 @@ export class CameraRig {
   private readonly tmp = new THREE.Vector3();
   private readonly rayDir = new THREE.Vector3();
   private readonly hit: RayHit = createRayHit();
+  private readonly hit2: RayHit = createRayHit();
+  private readonly from = new THREE.Vector3();
+  private readonly probe = new THREE.Vector3();
 
   constructor(private world: BvhCollisionWorld) {}
 
@@ -219,7 +222,7 @@ export class CameraRig {
     } else {
       // Aim above the head so the character sits in the lower part of the frame and the horizon stays visible.
       // (During the finale the aim rises toward the sky above the belfry; the hero stays at the bottom of the frame.)
-      const lift = ((portrait ? 1.0 : 0.75) + (won ? 0 : this.showK * 3.4)) * Math.min(1, this.distance / 3);
+      const lift = ((portrait ? 1.0 : 0.75) + (won ? 0 : this.showK * 2.7)) * Math.min(1, this.distance / 3);
       this.target.set(this.pivot.x, this.pivot.y + lift, this.pivot.z);
     }
 
@@ -243,10 +246,37 @@ export class CameraRig {
       this.rayDir.subVectors(this.tmp, this.pivot);
       const len = this.rayDir.length();
       this.rayDir.divideScalar(len);
-      if (this.world.raycastInto(this.pivot, this.rayDir, len + margin, this.hit)) {
-        best = Math.min(best, Math.max(0.6, (this.hit.distance - margin) * (want / len)));
-      }
+      const d = this.castArm(len + margin);
+      if (d < len + margin) best = Math.min(best, Math.max(0.6, (d - margin) * (want / len)));
     }
     return best;
+  }
+
+  /**
+   * Distance to the first obstacle that really blocks the view along `rayDir` from the pivot (≥ max when free).
+   * Posts, poles and lamp standards (thinner than 0.5 m along the ray AND narrow: a parallel ray 0.55 m to one side
+   * passes) do not pull the camera in — a lookout leg behind the hero used to slam the lens into the back of the hat.
+   * Walls, decks, trunks and the ground still block.
+   */
+  private castArm(max: number): number {
+    let travelled = 0;
+    this.from.copy(this.pivot);
+    for (let skips = 0; ; skips++) {
+      if (!this.world.raycastInto(this.from, this.rayDir, max - travelled, this.hit)) return max;
+      const d = travelled + this.hit.distance;
+      // How deep is it? (colliders are closed and double-sided: a ray started just inside comes out the back face)
+      this.probe.copy(this.hit.point).addScaledVector(this.rayDir, 0.03);
+      if (!this.world.raycastInto(this.probe, this.rayDir, 0.5, this.hit2)) return d;
+      const behind = d + 0.03 + this.hit2.distance;
+      if (behind + 0.45 > max) return d; // the lens would sit in or right behind it
+      let narrow = false;
+      for (let side = -1; side <= 1 && !narrow; side += 2) {
+        this.probe.copy(this.pivot).addScaledVector(this.right, side * 0.55);
+        narrow = !this.world.raycastInto(this.probe, this.rayDir, behind + 0.3, this.hit2);
+      }
+      if (!narrow || skips === 3) return d;
+      travelled = behind + 0.03;
+      this.from.copy(this.pivot).addScaledVector(this.rayDir, travelled);
+    }
   }
 }

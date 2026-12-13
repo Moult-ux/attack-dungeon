@@ -5,7 +5,8 @@ import type { GameContext } from '../core/types';
  * text selection, image dragging. Listeners are passive:false only where preventDefault is needed.
  */
 export function installGuards(ctx: GameContext): void {
-  const stop = (e: Event) => e.preventDefault();
+  // (A touch move the browser has already turned into a scroll cannot be cancelled: trying only logs an error.)
+  const stop = (e: Event) => { if (e.cancelable) e.preventDefault(); };
   const opts = { passive: false } as AddEventListenerOptions;
   document.addEventListener('contextmenu', stop);
   document.addEventListener('selectstart', stop);

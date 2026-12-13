@@ -92,7 +92,9 @@ const updrafts: Updraft[] = [
   // Magic lift beside the belfry: the way up to the launch platform (top at y = 90).
   { id: 'u_tower', base: [0.6, 60, -8], radius: 2.2, height: 35, strength: 12 },
   // Ways back up from the two low islands.
-  { id: 'u_garden', base: [-21, 40, -62], radius: 3, height: 42, strength: 14 },
+  // (Kept 6 m to the side of the line step3 → garden centre: a running jump off the last stone lands around
+  // (-22, -60.5) and must not be scooped up by the column.)
+  { id: 'u_garden', base: [-17.4, 40, -65], radius: 3, height: 42, strength: 14 },
   { id: 'u_mage', base: [21, 36, 66], radius: 3, height: 58, strength: 14 },
 ];
 

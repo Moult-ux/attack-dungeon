@@ -101,7 +101,8 @@ export class Pillars {
     m.positionNode = a0.xyz.add(side.mul(q.x).mul(width.mul(0.5))).add(vec3(0, v.mul(a0.w).mul(appear), 0));
 
     // Faint when the player is standing next to it, clear from far away.
-    const near: N = mix(0.1, 1, smoothstep(a2.z, a2.w, toCam.length())).mul(appear).mul(float(1).sub(k)).toVarying();
+    // (horizontal distance: a shaft is as much in the way from inside it at mid-height as from its foot)
+    const near: N = mix(0.1, 1, smoothstep(a2.z, a2.w, dist)).mul(appear).mul(float(1).sub(k)).toVarying();
     const x2: N = q.x.mul(q.x);
     const body: N = exp(x2.mul(-4.5)).sub(0.0111).max(0);
     const core: N = exp(x2.mul(-26));

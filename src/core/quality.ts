@@ -2,7 +2,7 @@ import type { Quality, QualityTier } from './types';
 
 const PRESETS: Record<QualityTier, Omit<Quality, 'tier' | 'isTouch'>> = {
   low: { maxPixelRatio: 1.25, shadows: true, shadowMapSize: 1024, postFX: 'basic', density: 0.35 },
-  medium: { maxPixelRatio: 1.5, shadows: true, shadowMapSize: 2048, postFX: 'full', density: 0.7 },
+  medium: { maxPixelRatio: 1.5, shadows: true, shadowMapSize: 2048, postFX: 'full', density: 0.6 },
   high: { maxPixelRatio: 2, shadows: true, shadowMapSize: 4096, postFX: 'full', density: 1 },
 };
 

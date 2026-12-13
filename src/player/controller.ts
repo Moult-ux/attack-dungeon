@@ -183,8 +183,11 @@ export class PlayerController {
 
     // ---------------------------------------------------------------- updrafts
     const up = this.findUpdraft();
+    this.sinceUpdraftEvent += dt;
     if (up && up !== this.updraft) {
-      this.events.emit('player:updraft', { id: up.id });
+      // Bobbing at the top of a column leaves and re-enters it twice a second: announce a column once per visit.
+      if (up !== this.lastAnnounced || this.sinceUpdraftEvent > 4) this.events.emit('player:updraft', { id: up.id });
+      this.lastAnnounced = up; this.sinceUpdraftEvent = 0;
       if (!this.gliding) this.openGlider(false);
     }
     this.updraft = up; this.inUpdraft = !!up;
@@ -342,9 +345,11 @@ export class PlayerController {
         p.y = this.gY; v.y = 0;
         this.grounded = true; this.jumping = false;
         this.groundNormal.copy(this.gNormal);
-        this.justLanded = Math.max(this.justLanded, impact, 0.01);
+        // Losing the ground for a frame or two on a bumpy seam is not a landing (no thump, no dust).
+        const real = this.airTime > 0.1 || impact > 3;
+        if (real) this.justLanded = Math.max(this.justLanded, impact, 0.01);
         if (this.gliding && !up) this.setGliding(false);
-        this.events.emit('player:land', { speed: impact });
+        if (real) this.events.emit('player:land', { speed: impact });
       } else if (!found && this.gSteep) this.slideOnSteep();
     }
 
@@ -390,6 +395,9 @@ export class PlayerController {
   private turnToward(target: number, rate: number, dt: number): void {
     this.yaw = wrapAngle(this.yaw + wrapAngle(target - this.yaw) * (1 - Math.exp(-rate * dt)));
   }
+
+  private lastAnnounced: Updraft | null = null;
+  private sinceUpdraftEvent = 100;
 
   private findUpdraft(): Updraft | null {
     const p = this.pos;

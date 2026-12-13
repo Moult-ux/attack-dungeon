@@ -10,6 +10,8 @@ export function installDebug(ctx: GameContext) {
     ready: false,
     /** While true the main loop neither updates nor draws: the canvas keeps its last frame (fast, exact screenshots). */
     frozen: false,
+    /** Number of frames drawn so far (tests wait in frames, not in milliseconds: the software GPU is slow). */
+    frame: 0,
     /** `?sync=1`: the loop waits for the GPU after every frame (see main.ts). Set by tools/shot.mjs. */
     sync: new URLSearchParams(location.search).get('sync') === '1',
     ctx,
@@ -26,6 +28,7 @@ export function installDebug(ctx: GameContext) {
     sample() {
       const i = ctx.render.renderer.info as any;
       drawn.drawCalls = i.render?.drawCalls ?? i.render?.calls ?? 0; drawn.triangles = i.render?.triangles ?? 0;
+      api.frame++;
     },
     /** Renderer statistics for perf budgets. */
     info() {

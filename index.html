@@ -11,6 +11,8 @@
     body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
     #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
     #ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+    /* touch-action is not inherited: without this a finger landing on any HUD element could start a browser pan/zoom */
+    #ui, #ui * { touch-action: none; }
     #boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; color: #fff; background: linear-gradient(#4aa8f0, #bfe6ff); transition: opacity .6s; font-weight: 700; letter-spacing: .04em; }
     #boot.hidden { opacity: 0; pointer-events: none; }
   </style>

@@ -76,7 +76,10 @@ export function createUpdrafts(ctx: GameContext, pillars: Pillars, circles: Circ
     const core: N = exp(v.mul(v).mul(-9));
     const along: N = mix(0.3, 1, u.mul(u));
     const tint: N = mix(mix(vec3(0.0, 0.85, 0.66), vec3(1.25, 0.68, 0.03), gold), vec3(0.35, 1.0, 0.9), streak);
-    const light: N = soft.mul(along).mul(column).mul(sheet.mul(-0.6).add(1).toVarying());
+    // Ribbons right in front of the lens (the chase camera trails through the column whenever the player enters or
+    // leaves it) would fill the screen with additive light: they fade out as they get close.
+    const lens: N = smoothstep(1.6, 7.5, camPos.sub(here.p).length()).toVarying();
+    const light: N = soft.mul(along).mul(column).mul(lens).mul(sheet.mul(-0.6).add(1).toVarying());
     // A pale hot centre line keeps the ribbons readable against the bright midday sky; at dusk the bloom does that job.
     const hot: N = vec3(0.75, 0.9, 0.8).mul(core.mul(core)).mul(uDusk.mul(-0.6).add(0.75)).mul(float(1).sub(sheet));
     m.colorNode = tint.mul(core.mul(0.5).add(0.8)).add(hot).mul(light).mul(uDusk.mul(0.9).add(1));
@@ -113,16 +116,17 @@ export function createUpdrafts(ctx: GameContext, pillars: Pillars, circles: Circ
     const dot: N = exp(r2.mul(-5)).sub(0.0067).max(0);
     const cross4: N = exp(q.y.abs().mul(-22)).mul(exp(q.x.abs().mul(-3.5))).add(exp(q.x.abs().mul(-22)).mul(exp(q.y.abs().mul(-3.5)))).mul(float(1).sub(r2.min(1)));
     const tint: N = mix(vec3(1.7, 0.85, 0.05), vec3(0.05, 1.1, 1.3), step(0.7, hash1(seed.add(8.8))));
-    const light: N = dot.add(cross4.mul(0.8)).mul(twinkle.toVarying());
+    const lens: N = smoothstep(1.2, 4.5, camPos.sub(centre).length()).toVarying(); // same near-lens fade as the ribbons
+    const light: N = dot.add(cross4.mul(0.8)).mul(twinkle.toVarying()).mul(lens);
     m.colorNode = tint.mul(light).mul(uDusk.mul(0.4).add(1));
-    m.opacityNode = dot.mul(0.7);
+    m.opacityNode = dot.mul(0.7).mul(lens);
     ctx.scene.add(fxMesh(g, m, 'updraft-motes', 26));
   }
 
   // ------------------------------------------------------------ shaft of light + rune circle
   ups.forEach((up, i) => {
     const [x, y, z] = up.base;
-    pillars.add(x, y, z, up.height * 1.08, up.radius * 2.3, [0.0, 1.0, 0.78]);
+    pillars.add(x, y, z, up.height * 1.08, up.radius * 2.3, [0.0, 1.0, 0.78], { nearStart: up.radius * 1.5, nearEnd: up.radius * 1.5 + 9 });
     circles.add(x, y + 0.08, z, up.radius * 1.12, [0, 1, 0], PAL.turquoise, PAL.gold, 20, 0.21 + i * 0.31);
   });
 }

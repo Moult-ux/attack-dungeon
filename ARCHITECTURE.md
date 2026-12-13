@@ -37,14 +37,28 @@ Each module exports one `GameModule` (see `src/main.ts` for names and order). In
 `input → game → player → world → city → ui → audio`. A module may be split into as many files as needed
 inside its directory, but keeps the export name used by `main.ts`.
 
+Lifecycle (`src/main.ts`): every `init()` → `ctx.collision.build()` → every `start()` → loop. Anything that needs
+the finished collision world (e.g. `world/vegetation.ts`, which probes it so that no grass grows through a building
+or under a rock) therefore runs in `start()`, not in `init()`.
+**Pause is real**: while `isGamePaused()` (exported by `src/ui`) is true the loop skips `game`, `player`, `world`
+and `city` and freezes `ctx.elapsed`; only `input`, `ui`, `audio` and the renderer keep running. A module that must
+animate during the pause menu has to be left out of the `simulated` set in `main.ts`.
+
 ## Conventions
 - Units: metres, Y up. Character ≈ 1.8 m. `yaw`: `object.rotation.y = yaw`, forward = (sin yaw, 0, cos yaw).
 - `ctx.env.timeOfDay` 0 → 1 (midday → golden hour ≈ 0.7 → dusk 1). `game/` writes `timeOfDayTarget`, `world/` eases and
   applies it, everyone else reads it (lanterns, windows, UI tint…). Every visual must look good at 0, 0.7 and 1.
-- **Bloom convention**: the post pipeline blooms HDR values above ~1. Things that should glow (crystals, lanterns, magic,
-  sun) use emissive/colour intensities ≥ 2; ordinary lit surfaces must not exceed 1.
+- **Bloom convention**: the post pipeline blooms HDR values above `LOOK.bloomThreshold` = 1.3 (the sunlit cloud sea
+  and the horizon sit at 1.0–1.36, so a threshold of 1 veiled every wide view). Things that should glow (crystals,
+  lanterns, magic, sun) use emissive/colour intensities ≥ 2; ordinary lit surfaces must not exceed 1.
+- **Look knobs** live in `src/render/look.ts` (`LOOK`: bloom threshold/knee/strength, contrast, vibrance, vignette,
+  each with a dusk value; `DEFAULT_EXPOSURE`). Try values without rebuilding: `?look=bloomThreshold:1.1,vibrance:0.2`,
+  `?exposure=`, `?bloom=`, `?tm=`.
 - Shadows: exactly one shadow-casting directional light (owned by `world/`). Set `castShadow`/`receiveShadow` on your meshes
-  sensibly (big static things cast; tiny props and grass do not).
+  sensibly (big static things cast; tiny props and grass do not). **Caster LOD**: `world/index.ts` switches `castShadow`
+  off on the big merged meshes of islands the player is far from (> island radius + 40 m). It finds them by name:
+  `world:rock:<islandId>` and `city-<islandId>` — keep those names if you rename or re-merge meshes, otherwise the
+  low tier goes back over its triangle budget (the shadow pass re-draws every caster).
 - Collision: register simple proxy meshes with `ctx.collision.addStatic()` during `init()`; never dense render meshes.
 - No per-frame allocations in `update()` (reuse vectors). Respect `ctx.quality` (`density`, `tier`, `postFX`, `shadows`).
 - All user-facing text is in **French**.
@@ -68,14 +82,32 @@ inside its directory, but keeps the export name used by `main.ts`.
 | triangles on screen | ≤ 300 k | ≤ 800 k |
 | total download (dist/) | ≤ 15 MB | |
 Use `InstancedMesh` / merged geometry for anything repeated, share materials, textures ≤ 1024².
-`window.__game.info()` reports draw calls and triangles.
+`window.__game.info()` reports draw calls and triangles **of the whole last frame** (shadow pass and post included),
+plus `tier`, `backend`, `pixelRatio`, `postFX`, `timeOfDay`; `__game.breakdown()` gives scene-graph triangles per
+mesh-name prefix (`world`, `city`, `hero`, `fx`…). Measured at integration (WebGL2, 960×540, worst of 19 viewpoints):
+low 80 draw calls / 278 k triangles, medium 84 / 391 k, high 84 / 452 k; `dist/` 3.0 MB.
+`node tools/shot.mjs --script tools/scenarios/budget.mjs --params "q=low"` re-measures.
 
 ## Tools
 - `npm run typecheck`, `npm run build` (typecheck + production bundle).
 - `node tools/shot.mjs --out shots/<you>/name.png [--backend webgl|webgpu] [--device desktop|mobile|portrait] …`
   starts its own server, loads the game in headless Chromium, runs optional JS and saves screenshots. Read the header of
   the file for all options. Then **look at the PNG** (Read tool). Debug hooks: `__game.start()`, `.teleport(x,y,z,yaw)`,
-  `.setTimeOfDay(t)`, `.cam(px,py,pz,tx,ty,tz)`, `.info()`, `.ctx`.
+  `.setTimeOfDay(t)`, `.cam(px,py,pz,tx,ty,tz)` (no argument = back to the chase camera), `.info()`, `.breakdown()`,
+  `.frame` (frames rendered), `.frozen = true` (stops the loop), `.ctx`; also `__player.state()` and
+  `__gameplay.collectAll()` / `.collect(id)`.
+  The tool always adds `?sync=1`: the loop then waits for the GPU to finish each frame before starting the next
+  (WebGPU `queue.onSubmittedWorkDone`, WebGL `readPixels`). Without it the software GPU falls ~30 s behind the page and
+  every screenshot or timing is stale. Game time is clamped to 1/20 s per frame, so scenarios wait in **frames**
+  (`frames(n)`), never in milliseconds.
+  The tool also fails a run on any console error/warning, any request leaving the origin, any `.wasm` request and any
+  `WebAssembly.*` call.
+- `tools/scenarios/*.mjs` are scripted checks run with `--script` (add `--dist` to test the production build):
+  `tour` (fixed cameras × times of day), `moments` (what the player sees from each island), `play` (keyboard bot:
+  spawn → tower updraft → belfry → glide to another island → fall → respawn), `routes` (bridges, stepping stones,
+  updraft returns on foot), `collect` (crystal/updraft sanity checks, 12 crystals → finale → win card), `touch`
+  (CDP multi-touch: joystick, jump, look drag, pause), `pause`, `budget`, `hitch`. `bot.mjs` is the shared in-page
+  keyboard bot. Run them after any change to level data, colliders or the controller.
   A phone will use WebGPU when available and WebGL2 otherwise: **both backends must render correctly**.
 - Assets (CC0, by Kay Lousberg): raw packs in `/home/user/cite-perchee/assets-src/` (not in git, read-only).
   `medieval-hexagon/Assets/gltf/**` (buildings in 4 colours + neutral, nature, props; miniature scale, one shared

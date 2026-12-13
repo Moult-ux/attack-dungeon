@@ -215,17 +215,17 @@ export function dressGarden(d: Dress, I: Island, water: WaterBuilder): void {
 
   { const [x, z] = L(-6.6, 3.2); pond(d, water, x, y, z, 3.5); }
   { const [x, z] = L(4.6, -6.6); pavilion(d, x, y, z); }
-  { const [x, z] = P(4, 10.4); place(d, 'well', x, y, z, faceTo(x, z, I.x, I.z), { scale: 0.62, team, collide: 1.2 }); }
+  { const [x, z] = P(-4, 11.2); place(d, 'well', x, y, z, faceTo(x, z, I.x, I.z), { scale: 0.62, team, collide: 1.2 }); }
 
   // trees: cherry blossom and fresh green
-  for (const [deg, r, s, pal] of [[128, 11.8, 1.0, BLOSSOM], [214, 11.6, 0.9, BLOSSOM], [266, 11.6, 1.05, undefined], [331, 12.2, 0.95, BLOSSOM], [22, 12.2, 0.85, undefined], [172, 12.4, 0.8, undefined]] as const) {
+  for (const [deg, r, s, pal] of [[128, 11.8, 1.0, BLOSSOM], [214, 11.6, 0.9, BLOSSOM], [266, 11.6, 1.05, undefined], [331, 12.2, 0.95, BLOSSOM], [8, 12.8, 0.85, undefined], [172, 12.4, 0.8, undefined]] as const) {
     const [x, z] = P(deg, r); leafTree(d, x, y, z, s, pal);
   }
   // flowered arches on the walk from the lawn to the pavilion
   { const yaw = Math.atan2(4.6, -6.6); for (const t of [0.2, 0.46]) { const [x, z] = L(4.6 * t, -6.6 * t); arch(d, x, y, z, yaw, t < 0.3 ? C.blossom : C.yellow); } }
   // hedges along the west rim, planters, benches
   for (const deg of [186, 198, 236, 248, 296, 308]) { const [x, z] = P(deg, 13.0); hedge(d, x, y, z, -deg * RAD + Math.PI / 2, 2.6, 1.0); }
-  for (const [dx, dz, c] of [[-3.4, 9.8, C.blossom], [-11.2, -1.6, C.yellow], [9.6, -1.4, C.red], [0.4, -11.0, C.violet]] as const) { const [x, z] = L(dx, dz); planter(d, x, y, z, c); }
+  for (const [dx, dz, c] of [[-3.4, 9.8, C.blossom], [-11.2, -1.6, C.yellow], [8.4, -3.4, C.red], [0.4, -11.0, C.violet]] as const) { const [x, z] = L(dx, dz); planter(d, x, y, z, c); }
   { const [x, z] = L(-1.4, 2.0); bench(d, x, y, z, Math.atan2(-6.6 + 1.4, 3.2 - 2.0)); }
   { const [x, z] = L(-9.0, -2.4); bench(d, x, y, z, 0.6); }
   for (const [dx, dz] of [[-1.6, 8.6], [-3.0, -9.6], [10.6, -3.6]]) { const [x, z] = L(dx, dz); lantern(d, x, y, z); }

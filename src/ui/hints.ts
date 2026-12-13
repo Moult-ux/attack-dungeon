@@ -89,8 +89,9 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
       if (!want && playTime > 1.4) {
         if (!done.move) want = 'move';
         else if (!done.look) { want = 'look'; if (current === 'look' && shownFor > 9) { done.look = true; want = null; } }
-        else if (!done.jump) { want = 'jump'; if (current === 'jump' && shownFor > 14) { done.jump = true; want = null; } }
-        else if (!done.glide && !done.glideIntro) { want = 'glideIntro'; if (current === 'glideIntro' && shownFor > 9) { done.glideIntro = true; want = null; } }
+        // (Only with both feet on the ground: "press to jump" under an open glider or in an updraft reads as a bug.)
+        else if (!done.jump) { if (p.grounded) { want = 'jump'; if (current === 'jump' && shownFor > 14) { done.jump = true; want = null; } } }
+        else if (!done.glide && !done.glideIntro) { if (p.grounded) { want = 'glideIntro'; if (current === 'glideIntro' && shownFor > 9) { done.glideIntro = true; want = null; } } }
       }
       // Count how many separate falls showed the glide hint, so it stops nagging.
       const glideShown = want === 'glide';
