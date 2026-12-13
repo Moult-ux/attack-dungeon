@@ -1,12 +1,212 @@
-// STUB — replaced by the game/ui agent.
-import type { GameModule } from '../core/types';
+/**
+ * UI — title screen, HUD, hints, pause menu, win screen. Plain DOM + CSS inside `ctx.uiRoot`.
+ * Only interactive elements take pointer events; the canvas stays reachable everywhere else.
+ */
+import type { GameContext, GameModule } from '../core/types';
+import { inputBridge } from '../input/bridge';
+import { h, SVG_DEFS } from './dom';
+import { createTitle, type TitleScreen } from './title';
+import { createHud, type Hud } from './hud';
+import { createFx, type Fx } from './fx';
+import { createHints } from './hints';
+import { createPause, type PauseMenu } from './pause';
+import { createWin, type WinScreen } from './win';
+import { broadcastMute, enterFullscreen, prefs } from './prefs';
+import { rotateIcon } from './icons';
+import './ui.css';
 
-let el: HTMLElement;
+let root: HTMLElement;
+let title: TitleScreen, hud: Hud, fx: Fx, pause: PauseMenu, win: WinScreen;
+let hints: ReturnType<typeof createHints>;
+let rotateEl: HTMLElement;
+
+let started = false;
+let lastIsland = '';
+let pendingFlights = 0;
+let shownCount = 0;
+let lastTint = -1;
+let lastDevice = '';
+let wasLocked = false;
+let portrait = false, rotateTimer = 0;
+let winTime = -1;
+const visited = new Set<string>();
+let lastToastAt = -100;
+
+/** Lerp between two rgb triplets, written into a CSS custom property. */
+function mix(a: number[], b: number[], t: number, alpha: number): string {
+  const c = (i: number) => Math.round(a[i] + (b[i] - a[i]) * t);
+  return `rgba(${c(0)},${c(1)},${c(2)},${alpha})`;
+}
+
+function setPaused(ctx: GameContext, on: boolean): void {
+  if (on === pause.isOpen) return;
+  if (on) {
+    wasLocked = inputBridge.pointerLocked;
+    inputBridge.blocked = true;
+    inputBridge.exitPointerLock();
+    pause.open(ctx.input.lastDevice);
+  } else {
+    pause.close();
+    inputBridge.blocked = win.isOpen;
+    if (wasLocked && ctx.input.lastDevice === 'keyboard') inputBridge.requestPointerLock();
+  }
+  root.classList.toggle('cp-paused', on);
+  // Not part of the core contract: lets the loop / audio freeze if they want to.
+  window.dispatchEvent(new CustomEvent<boolean>('cite:pause', { detail: on }));
+}
+
 export const uiModule: GameModule = {
   init(ctx) {
-    el = document.createElement('div');
-    el.style.cssText = 'position:absolute;top:12px;left:12px;color:#fff;font-weight:700;text-shadow:0 1px 3px #0008';
-    ctx.uiRoot.appendChild(el);
+    const ui = ctx.uiRoot;
+    ui.classList.add('cp-ui');
+    ui.classList.toggle('cp-is-touch', ctx.quality.isTouch);
+    root = h('div', 'cp-root', SVG_DEFS);
+    ui.appendChild(root);
+
+    // ---------------------------------------------------------------- start
+    const play = (fromGesture: boolean) => {
+      if (started || ctx.game.phase !== 'title') return false;
+      if (fromGesture) {
+        // The tap/click on "Jouer" is the user gesture: fullscreen on phones, mouse capture on desktop.
+        if (ctx.quality.isTouch || ctx.input.lastDevice === 'touch') enterFullscreen(true);
+        else if (ctx.input.lastDevice === 'keyboard') inputBridge.requestPointerLock();
+      }
+      ctx.game.start(); // emits game:start synchronously → audio unlocks inside the gesture
+      return true;
+    };
+    title = createTitle(ctx, () => play(true));
+    inputBridge.onConfirm = (fromGesture) => {
+      if (ctx.game.phase === 'title' && !started) return play(fromGesture);
+      if (pause.isOpen) { setPaused(ctx, false); return true; }
+      return false;
+    };
+
+    // ---------------------------------------------------------------- hud & friends
+    hud = createHud(ctx, () => setPaused(ctx, true));
+    root.appendChild(hud.el);
+    hints = createHints(ctx, root);
+    rotateEl = h('div', 'cp-rotate', `${rotateIcon}<span>Tourne ton téléphone pour mieux voir</span>`);
+    root.appendChild(rotateEl);
+    fx = createFx(ctx, root);
+    root.appendChild(title.el);
+
+    pause = createPause(ctx, () => setPaused(ctx, false), () => title.syncMute());
+    win = createWin(ctx, () => { win.close(); root.classList.remove('cp-win-open'); inputBridge.blocked = pause.isOpen; });
+    root.append(pause.el, win.el);
+
+    inputBridge.onPause = () => {
+      if (ctx.game.phase !== 'playing' && ctx.game.phase !== 'won') return;
+      if (win.isOpen) return;
+      setPaused(ctx, !pause.isOpen);
+    };
+    // Leaving the tab / app mid-run opens the menu, so the player comes back to a calm screen.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && ctx.game.phase === 'playing' && !win.isOpen) setPaused(ctx, true);
+    });
+
+    // ---------------------------------------------------------------- events
+    ctx.events.on('game:start', () => {
+      started = true;
+      title.hide();
+      hud.show(true);
+      root.classList.add('cp-playing');
+      lastIsland = ctx.player.lastIsland;
+      visited.add(lastIsland);
+      const island = ctx.level.islands.find((i) => i.id === lastIsland);
+      window.setTimeout(() => hud.toast(island ? island.name : 'Objectif', `Retrouve les ${ctx.game.total} cristaux`, 4200), 500);
+    });
+    ctx.events.on('crystal:collected', (e) => {
+      fx.flash();
+      pendingFlights++;
+      const count = e.count;
+      fx.flyGem(e.position, hud.gemEl, () => {
+        pendingFlights--;
+        shownCount = Math.max(shownCount, count);
+        hud.setCount(shownCount, true);
+      });
+      if (e.count >= e.total) hints.announce('finale', 7);
+    });
+    ctx.events.on('player:fall', () => fx.fadeOut());
+    ctx.events.on('player:respawn', () => fx.fadeIn());
+    ctx.events.on('game:win', (e) => {
+      winTime = e.time;
+      hud.finish(e.time);
+      // Let the last firework land before the card comes up.
+      window.setTimeout(() => {
+        if (pause.isOpen) setPaused(ctx, false);
+        inputBridge.blocked = true;
+        inputBridge.exitPointerLock();
+        root.classList.add('cp-win-open');
+        win.open(e.time);
+      }, 900);
+    });
   },
-  update(_dt, ctx) { el.textContent = `◆ ${ctx.game.collected.size} / ${ctx.game.total}`; },
+
+  start() {
+    // Audio initialises after the UI: repeat the stored mute state once everyone is listening.
+    if (prefs.muted) broadcastMute();
+  },
+
+  update(dt, ctx) {
+    const phase = ctx.game.phase;
+    const device = ctx.input.lastDevice;
+
+    if (device !== lastDevice) {
+      lastDevice = device;
+      title.setDevice(device);
+      hud.setKeyboardHint(device === 'keyboard');
+      root.classList.toggle('cp-dev-touch', device === 'touch');
+    }
+
+    // A debug/auto start that skipped our button still has to bring the HUD in (game:start does it);
+    // a phase that jumped without the event is caught here.
+    if (!started && (phase === 'playing' || phase === 'won')) {
+      started = true; title.hide(); hud.show(true); root.classList.add('cp-playing');
+      lastIsland = ctx.player.lastIsland;
+      visited.add(lastIsland);
+    }
+
+    if (started) {
+      // Counter: pickups arrive through the fly-in; anything else (debug, load) is synced silently.
+      const n = ctx.game.collected.size;
+      if (pendingFlights === 0 && n !== shownCount) { shownCount = n; hud.setCount(n, false); }
+      if (winTime < 0) hud.setTime(ctx.game.runTime);
+
+      // Island name when the player sets foot on a new one (stepping stones stay anonymous).
+      const isl = ctx.player.lastIsland;
+      if (isl !== lastIsland) {
+        lastIsland = isl;
+        const island = ctx.level.islands.find((i) => i.id === isl);
+        if (island && island.theme !== 'rock' && phase === 'playing') {
+          // First visit: a proper "discovered" banner. Coming back: a short reminder, not too often.
+          if (!visited.has(isl)) { visited.add(isl); hud.toast('Découverte', island.name); lastToastAt = ctx.elapsed; }
+          else if (ctx.elapsed - lastToastAt > 12) { hud.toast('', island.name, 2000); lastToastAt = ctx.elapsed; }
+        }
+      }
+      hints.update(dt, phase === 'playing' && !inputBridge.blocked);
+    }
+
+    // Portrait on a phone: a discreet nudge that fades by itself.
+    const isPortrait = (ctx.quality.isTouch || device === 'touch') && innerHeight > innerWidth * 1.15;
+    if (isPortrait !== portrait) {
+      portrait = isPortrait;
+      rotateTimer = isPortrait ? 8 : 0;
+      rotateEl.classList.toggle('show', isPortrait);
+    } else if (rotateTimer > 0) {
+      rotateTimer -= dt;
+      if (rotateTimer <= 0) rotateEl.classList.remove('show');
+    }
+
+    // The whole UI warms up with the sky: indigo glass at noon, plum at dusk.
+    const tod = Math.min(1, Math.max(0, ctx.env.timeOfDay));
+    if (Math.abs(tod - lastTint) > 0.02) {
+      lastTint = tod;
+      const s = ctx.uiRoot.style;
+      s.setProperty('--g1', mix([70, 104, 214], [126, 74, 168], tod, 0.62));
+      s.setProperty('--g2', mix([34, 44, 128], [58, 30, 104], tod, 0.72));
+      s.setProperty('--ink', mix([27, 25, 70], [30, 16, 58], tod, 1));
+      s.setProperty('--card1', mix([64, 84, 196], [116, 66, 160], tod, 1));
+      s.setProperty('--card2', mix([38, 44, 132], [60, 32, 110], tod, 1));
+    }
+  },
 };
