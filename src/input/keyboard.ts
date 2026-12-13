@@ -39,6 +39,7 @@ export function createKeyboard(ctx: GameContext, isActive: () => boolean): Keybo
       if (!onButton && inputBridge.onConfirm(true)) { e.preventDefault(); return; }
     }
     if (!GAME_KEYS.has(code)) return;
+    learnLabel(code, e.key);
     // Keep the page from scrolling, and a focused HUD button from being "clicked" by Space.
     if (isActive() || code !== 'Space') e.preventDefault();
     if (!isActive()) return;
@@ -53,12 +54,18 @@ export function createKeyboard(ctx: GameContext, isActive: () => boolean): Keybo
   addEventListener('blur', clear);
   document.addEventListener('visibilitychange', clear);
 
-  // Printed labels of the physical keys (AZERTY shows ZQSD). Chromium only; elsewhere guess from the language.
-  const guess = () => {
-    const lang = (navigator.language || '').toLowerCase();
-    if (lang.startsWith('fr') && !lang.endsWith('-ca')) inputBridge.keyLabels = { up: 'Z', left: 'Q', down: 'S', right: 'D' };
-  };
-  guess();
+  // Printed labels of the physical WASD keys (AZERTY shows ZQSD), for the on-screen hints. Three sources, best last:
+  // a guess from the language, the Keyboard Map API (Chromium, may be refused in an iframe), and the keys
+  // the player actually presses (`e.key` is what is printed on the key that sits at `e.code`).
+  const lang = (navigator.language || '').toLowerCase();
+  if (/^fr(-|$)/.test(lang) && !/-(ca|ch)$/.test(lang)) inputBridge.keyLabels = { up: 'Z', left: 'Q', down: 'S', right: 'D' };
+  const SLOT: Record<string, keyof typeof inputBridge.keyLabels> = { KeyW: 'up', KeyA: 'left', KeyS: 'down', KeyD: 'right' };
+  function learnLabel(code: string, key: string): void {
+    const slot = SLOT[code];
+    if (!slot || key.length !== 1) return;
+    const label = key.toUpperCase();
+    if (label >= 'A' && label <= 'Z' && inputBridge.keyLabels[slot] !== label) inputBridge.keyLabels = { ...inputBridge.keyLabels, [slot]: label };
+  }
   try {
     const kb = (navigator as any).keyboard;
     if (kb?.getLayoutMap) {

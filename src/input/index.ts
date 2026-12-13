@@ -14,15 +14,13 @@ import { installGuards } from './guards';
 export { inputBridge } from './bridge';
 
 let keyboard: KeyboardSource, gamepad: GamepadSource, touch: TouchSource;
+let isActive: () => boolean = () => false;
 let wasActive = false;
 
-/** Gameplay input is live only while playing (or flying around after the win) and no menu is open. */
-const isActiveFor = (ctx: GameContext) => () =>
-  !inputBridge.blocked && (ctx.game.phase === 'playing' || ctx.game.phase === 'won');
-
 export const inputModule: GameModule = {
-  init(ctx) {
-    const isActive = isActiveFor(ctx);
+  init(ctx: GameContext) {
+    // Gameplay input is live only while playing (or flying around after the win) and no menu is open.
+    isActive = () => !inputBridge.blocked && (ctx.game.phase === 'playing' || ctx.game.phase === 'won');
     installGuards(ctx);
     keyboard = createKeyboard(ctx, isActive);
     createMouse(ctx, isActive);
@@ -32,7 +30,7 @@ export const inputModule: GameModule = {
   },
   update(dt, ctx) {
     const inp = ctx.input;
-    const active = !inputBridge.blocked && (ctx.game.phase === 'playing' || ctx.game.phase === 'won');
+    const active = isActive();
     keyboard.update();
     gamepad.update(dt, active);
     touch.update(dt, active);

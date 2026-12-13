@@ -10,7 +10,9 @@ export interface Hud {
   /** Sets the counter; `pop` plays the pickup bounce. */
   setCount(n: number, pop: boolean): void;
   setTime(seconds: number): void;
-  /** Freezes the clock on the final time. */
+  /** Stops the clock (last crystal taken). */
+  freezeTime(seconds: number): void;
+  /** Shows the official final time. */
   finish(seconds: number): void;
   toast(caption: string, text: string, duration?: number): void;
   setKeyboardHint(on: boolean): void;
@@ -74,6 +76,10 @@ export function createHud(ctx: GameContext, onPause: () => void): Hud {
       if (s === shownSecond) return;
       shownSecond = s;
       timerText.textContent = formatTime(s);
+    },
+    freezeTime(seconds) {
+      hud.setTime(seconds);
+      finished = true;
     },
     finish(seconds) {
       finished = true;

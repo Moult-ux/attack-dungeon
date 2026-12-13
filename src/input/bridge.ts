@@ -9,6 +9,8 @@ export const inputBridge = {
   blocked: false,
   /** Mouse is captured (pointer lock). */
   pointerLocked: false,
+  /** `performance.now()` of the last time the capture was lost without us asking (Esc). */
+  lockLostAt: -1e9,
   /** The browser/sandbox refused pointer lock: we fall back to drag-to-look and stop asking. */
   lockRefused: false,
   /** A gamepad has been seen. */

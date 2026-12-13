@@ -31,6 +31,15 @@ let portrait = false, rotateTimer = 0;
 let winTime = -1;
 const visited = new Set<string>();
 let lastToastAt = -100;
+let lastLabels: unknown = null;
+let pausedAt = -1e9;
+let paused = false;
+
+/**
+ * True while the pause menu is open. The UI cannot stop the simulation by itself (the loop belongs to main.ts):
+ * it blocks gameplay input and announces the state here and through `window` `cite:pause` (detail: boolean).
+ */
+export const isGamePaused = (): boolean => paused;
 
 /** Lerp between two rgb triplets, written into a CSS custom property. */
 function mix(a: number[], b: number[], t: number, alpha: number): string {
@@ -40,8 +49,11 @@ function mix(a: number[], b: number[], t: number, alpha: number): string {
 
 function setPaused(ctx: GameContext, on: boolean): void {
   if (on === pause.isOpen) return;
+  paused = on;
   if (on) {
-    wasLocked = inputBridge.pointerLocked;
+    pausedAt = performance.now();
+    // Captured now, or lost a moment ago because Esc is what opened this menu: capture again on resume.
+    wasLocked = inputBridge.pointerLocked || pausedAt - inputBridge.lockLostAt < 300;
     inputBridge.blocked = true;
     inputBridge.exitPointerLock();
     pause.open(ctx.input.lastDevice);
@@ -91,12 +103,15 @@ export const uiModule: GameModule = {
     root.appendChild(title.el);
 
     pause = createPause(ctx, () => setPaused(ctx, false), () => title.syncMute());
-    win = createWin(ctx, () => { win.close(); root.classList.remove('cp-win-open'); inputBridge.blocked = pause.isOpen; });
+    // "Admirer la vue": the card goes away and so do the counters — a clean view of the lit city.
+    win = createWin(ctx, () => { win.close(); root.classList.remove('cp-win-open'); root.classList.add('cp-admire'); inputBridge.blocked = pause.isOpen; });
     root.append(pause.el, win.el);
 
     inputBridge.onPause = () => {
       if (ctx.game.phase !== 'playing' && ctx.game.phase !== 'won') return;
       if (win.isOpen) return;
+      // Esc with the mouse captured can arrive twice (lost capture, then the key): never let the pair cancel out.
+      if (pause.isOpen && performance.now() - pausedAt < 400) return;
       setPaused(ctx, !pause.isOpen);
     };
     // Leaving the tab / app mid-run opens the menu, so the player comes back to a calm screen.
@@ -124,10 +139,23 @@ export const uiModule: GameModule = {
         shownCount = Math.max(shownCount, count);
         hud.setCount(shownCount, true);
       });
-      if (e.count >= e.total) hints.announce('finale', 7);
+      if (e.count === e.total - 1) window.setTimeout(() => hud.toast('Presque', 'Plus qu’un cristal !', 3000), 900);
+      if (e.count >= e.total) {
+        // The run is over: stop the clock where it is (game:win brings the official time after the finale).
+        hud.freezeTime(ctx.game.runTime);
+        hints.announce('finale', 7);
+      }
     });
     ctx.events.on('player:fall', () => fx.fadeOut());
-    ctx.events.on('player:respawn', () => fx.fadeIn());
+    ctx.events.on('player:respawn', (e) => {
+      fx.fadeIn();
+      // Say where the clouds dropped us back (the first visit keeps its "Découverte" banner).
+      const island = ctx.level.islands.find((i) => i.id === e.island);
+      if (island && island.theme !== 'rock' && visited.has(island.id) && ctx.game.phase === 'playing') {
+        window.setTimeout(() => hud.toast('', island.name, 2200), 450);
+        lastToastAt = ctx.elapsed;
+      }
+    });
     ctx.events.on('game:win', (e) => {
       winTime = e.time;
       hud.finish(e.time);
@@ -151,8 +179,9 @@ export const uiModule: GameModule = {
     const phase = ctx.game.phase;
     const device = ctx.input.lastDevice;
 
-    if (device !== lastDevice) {
+    if (device !== lastDevice || inputBridge.keyLabels !== lastLabels) {
       lastDevice = device;
+      lastLabels = inputBridge.keyLabels;
       title.setDevice(device);
       hud.setKeyboardHint(device === 'keyboard');
       root.classList.toggle('cp-dev-touch', device === 'touch');

@@ -36,6 +36,7 @@ export function createMouse(ctx: GameContext, isActive: () => boolean): void {
     if (locked) { everLocked = true; canvas.classList.remove('cp-dragging'); }
     else {
       // Esc while captured never reaches keydown: treat the lost capture as a pause request.
+      if (!intentionalExit) inputBridge.lockLostAt = performance.now();
       if (!intentionalExit && isActive()) inputBridge.onPause?.();
       intentionalExit = false;
     }

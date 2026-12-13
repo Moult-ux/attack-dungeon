@@ -31,10 +31,9 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
   const jumpBtn = layer.querySelector('.cp-jump') as HTMLButtonElement;
   const jumpLabel = layer.querySelector('.cp-jump-label') as HTMLElement;
 
+  // Travel of the stick in px (3.3em of the UI font size, which follows the screen size: measured when a thumb lands).
   let radius = 48;
   const measure = () => { radius = (parseFloat(getComputedStyle(layer).fontSize) || 14) * 3.3; };
-  measure();
-  addEventListener('resize', measure);
 
   // --- joystick
   let joyId = -1, baseX = 0, baseY = 0;
@@ -120,6 +119,7 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
     try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     if (joyId < 0 && inJoyZone(e.clientX, e.clientY)) {
       joyId = e.pointerId; baseX = e.clientX; baseY = e.clientY;
+      measure();
       joy.classList.remove('rest');
       placeJoy(); placeKnob(0, 0);
       src.x = 0; src.y = 0;
@@ -156,7 +156,7 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
   jumpBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (e.pointerType !== 'mouse') ctx.input.lastDevice = 'touch';
-    if (jumpId >= 0 || !isActive()) return;
+    if (jumpId >= 0 || !shown || !isActive()) return;
     jumpId = e.pointerId; jumpX = e.clientX; jumpY = e.clientY; jumpDrag = false;
     try { jumpBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     src.jump = true;

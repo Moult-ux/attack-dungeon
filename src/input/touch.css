@@ -1,6 +1,8 @@
 /* Touch controls (joystick, jump / glide button). Sizes are in em of #ui's font-size (see ui/ui.css). */
 .cp-touch { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s ease; }
 .cp-touch.show { opacity: 1; }
+/* hidden (title, menus, keyboard in use): the invisible button must not swallow clicks meant for the canvas */
+.cp-touch:not(.show) .cp-jump { pointer-events: none; }
 
 /* ---- floating joystick: a zero-size anchor moved with a transform ---- */
 .cp-joy { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }

@@ -1,7 +1,7 @@
 import type { GameContext } from '../core/types';
-import { button, h } from './dom';
+import { button, formatTime, h } from './dom';
 import { controlChips, type Device } from './controls';
-import { fullscreenIcon, gem, playIcon, soundOffIcon, soundOnIcon, sparkle } from './icons';
+import { fullscreenIcon, gem, playIcon, soundOffIcon, soundOnIcon, sparkle, starIcon } from './icons';
 import { enterFullscreen, exitFullscreen, fullscreenAvailable, isFullscreen, prefs, setMuted } from './prefs';
 
 const NUMBERS = ['Zéro', 'Un', 'Deux', 'Trois', 'Quatre', 'Cinq', 'Six', 'Sept', 'Huit', 'Neuf', 'Dix', 'Onze', 'Douze'];
@@ -40,17 +40,20 @@ export function createTitle(ctx: GameContext, onPlay: () => void): TitleScreen {
   const count = NUMBERS[n] ?? String(n);
   el.innerHTML =
     `<div class="cp-title-shade"></div>
-     <div class="cp-title-main">
+     <div class="cp-title-top">
        <div class="cp-logo">
          <div class="cp-logo-burst"></div>
          ${logoSvg()}
          <div class="cp-logo-gem">${gem()}${sparkle('s1')}${sparkle('s2')}${sparkle('s3')}</div>
        </div>
        <div class="cp-ribbon"><span>${count} cristaux dorment au-dessus des nuages…</span></div>
+     </div>
+     <div class="cp-title-bottom">
        <div class="cp-play-slot"></div>
        <div class="cp-controls"></div>
      </div>
      <div class="cp-title-tools"></div>
+     ${prefs.best !== null ? `<div class="cp-title-best">${starIcon}<span>Ton record <b>${formatTime(prefs.best, true)}</b></span></div>` : ''}
      <div class="cp-credit">Modèles 3D : Kay Lousberg (CC0)</div>`;
 
   const play = button('cp-btn cp-btn-play', `<span class="cp-btn-shine"></span>${playIcon}<span>Jouer</span>`, () => onPlay());
@@ -70,13 +73,12 @@ export function createTitle(ctx: GameContext, onPlay: () => void): TitleScreen {
   }
 
   const controls = el.querySelector('.cp-controls') as HTMLElement;
-  let device: Device | null = null;
   let hidden = false;
   return {
     el,
     setDevice(d) {
-      if (d === device) return;
-      device = d;
+      // Also called when the key labels change (AZERTY detected): cheap enough to rebuild.
+      if (hidden) return;
       controls.innerHTML = controlChips(d);
     },
     hide() {

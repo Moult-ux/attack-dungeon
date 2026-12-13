@@ -4,8 +4,8 @@ import { h } from './dom';
 import { hintHtml, type Device, type HintId } from './controls';
 
 /**
- * Contextual one-time hints in a bubble at the bottom of the screen: move → look → jump, then
- * "press again to glide" the first times the player is falling, and the updrafts.
+ * Contextual one-time hints in a bubble at the bottom of the screen: move → look → jump → "jump, then press
+ * again to glide"; "press to glide" the first times the player is really falling, and the updrafts.
  */
 export function createHints(ctx: GameContext, root: HTMLElement) {
   const el = h('div', 'cp-hint');
@@ -13,11 +13,11 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
   el.appendChild(inner);
   root.appendChild(el);
 
-  const done = { move: false, look: false, jump: false, glide: false, updraft: false };
+  const done = { move: false, look: false, jump: false, glideIntro: false, glide: false, updraft: false };
   let current: HintId | null = null;
   let shownFor = 0;          // seconds the current hint has been visible
   let playTime = 0;
-  let moveTime = 0, lookAmount = 0, airTime = 0, glideShows = 0, glideWasShown = false;
+  let moveTime = 0, lookAmount = 0, airTime = 0, groundY = 0, glideShows = 0, glideWasShown = false;
   let timed: HintId | null = null, timedLeft = 0;
 
   ctx.events.on('player:jump', () => { done.jump = true; });
@@ -62,14 +62,16 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
       if (p.gliding) done.glide = true;
       if (moveTime > 0.9) done.move = true;
       if (lookAmount > 0.7) done.look = true;
-      airTime = p.grounded ? 0 : airTime + dt;
+      if (p.grounded) { airTime = 0; groundY = p.position.y; } else airTime += dt;
+      // A real fall (well below the take-off point, or a long time in the air) — not the top of an ordinary hop.
+      const falling = !p.grounded && p.velocity.y < 1.5 && (airTime > 1 || (airTime > 0.25 && p.position.y < groundY - 1.2));
 
       let want: HintId | null = null;
       if (timed) {
         timedLeft -= dt;
         if (timedLeft <= 0) timed = null; else want = timed;
       }
-      if (!want && !done.glide && (glideShows < 4 || glideWasShown) && !p.inUpdraft && airTime > 0.3 && p.velocity.y < 1.5) {
+      if (!want && !done.glide && (glideShows < 4 || glideWasShown) && !p.inUpdraft && falling) {
         want = 'glide';
       }
       if (!want && !done.updraft && p.grounded) {
@@ -88,6 +90,7 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
         if (!done.move) want = 'move';
         else if (!done.look) { want = 'look'; if (current === 'look' && shownFor > 9) { done.look = true; want = null; } }
         else if (!done.jump) { want = 'jump'; if (current === 'jump' && shownFor > 14) { done.jump = true; want = null; } }
+        else if (!done.glide && !done.glideIntro) { want = 'glideIntro'; if (current === 'glideIntro' && shownFor > 9) { done.glideIntro = true; want = null; } }
       }
       // Count how many separate falls showed the glide hint, so it stops nagging.
       const glideShown = want === 'glide';

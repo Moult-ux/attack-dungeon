@@ -1,5 +1,5 @@
 import { inputBridge } from '../input/bridge';
-import { glideIcon, jumpIcon, mouseIcon, padButtonIcon, stickIcon, swipeIcon, updraftIcon } from './icons';
+import { glideIcon, jumpIcon, mouseIcon, padButtonIcon, starIcon, stickIcon, swipeIcon, updraftIcon } from './icons';
 
 export type Device = 'keyboard' | 'touch' | 'gamepad';
 
@@ -29,7 +29,7 @@ export function controlChips(device: Device): string {
     + chip(key('Espace', true), '<b>Sauter · Planer</b>');
 }
 
-export type HintId = 'move' | 'look' | 'jump' | 'glide' | 'updraftNear' | 'updraftIn' | 'finale';
+export type HintId = 'move' | 'look' | 'jump' | 'glideIntro' | 'glide' | 'updraftNear' | 'updraftIn' | 'finale';
 
 /** In-game contextual hint, worded for the device in hand. */
 export function hintHtml(id: HintId, device: Device): string {
@@ -48,6 +48,10 @@ export function hintHtml(id: HintId, device: Device): string {
       if (device === 'touch') return `${ico(jumpIcon)}<span>Appuie sur le <b>bouton</b> pour sauter</span>`;
       if (device === 'gamepad') return `${ico(padButtonIcon('A'))}<span>pour <b>sauter</b></span>`;
       return `${key('Espace', true)}<span>pour <b>sauter</b></span>`;
+    case 'glideIntro':
+      if (device === 'touch') return `${ico(glideIcon)}<span>Saute, puis <b>appuie encore</b> en l'air pour planer</span>`;
+      if (device === 'gamepad') return `${ico(padButtonIcon('A'))}<span>Saute, puis <b>appuie encore</b> en l'air pour planer</span>`;
+      return `${key('Espace', true)}<span>Saute, puis <b>appuie encore</b> en l'air pour planer</span>`;
     case 'glide':
       if (device === 'touch') return `${ico(glideIcon)}<span>En l'air : <b>appuie</b> pour planer !</span>`;
       if (device === 'gamepad') return `${ico(padButtonIcon('A'))}<span>En l'air : <b>appuie</b> pour planer !</span>`;
@@ -57,6 +61,6 @@ export function hintHtml(id: HintId, device: Device): string {
     case 'updraftIn':
       return `${ico(updraftIcon)}<span><b>Courant ascendant !</b> Laisse-toi porter…</span>`;
     case 'finale':
-      return `${ico(glideIcon)}<span>La cité se réveille… <b>regarde le beffroi !</b></span>`;
+      return `${ico(starIcon)}<span>La cité se réveille… <b>regarde le beffroi !</b></span>`;
   }
 }
