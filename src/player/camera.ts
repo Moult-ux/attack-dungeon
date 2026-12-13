@@ -1,0 +1,240 @@
+/**
+ * Third-person camera rig: spring arm with collision, auto-recentring, glide pull-back, portrait-aware FOV,
+ * cinematic orbits for the title and win screens, eased transitions between all of them.
+ *
+ * Yaw convention (same as the stub it replaces): the camera sits at pivot + (sin yaw, ·, cos yaw) · distance,
+ * so it LOOKS along (-sin yaw, -cos yaw). `look.x > 0` turns the view to the right.
+ */
+import * as THREE from 'three/webgpu';
+import type { GameContext, GamePhase, RayHit } from '../core/types';
+import { type BvhCollisionWorld, createRayHit } from '../physics';
+import { type PlayerController, wrapAngle } from './controller';
+
+const PITCH_MIN = -0.5;
+const PITCH_MAX = 1.25;
+const PITCH_DEFAULT = 0.26;
+const PITCH_GLIDE = 0.5;
+const DIST = 6.6;
+const DIST_GLIDE = 8.6;
+const FOV = 55;
+const FOV_TITLE = 48;
+/** Horizontal field of view never drops below this (tall phone screens widen the vertical FOV instead). */
+const MIN_HFOV = (52 * Math.PI) / 180;
+const MAX_VFOV = 92;
+
+const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+
+export class CameraRig {
+  /** Orbit angle around the pivot, see the convention above. */
+  yaw = 0;
+  pitch = PITCH_DEFAULT;
+  /** Current arm length after collision. */
+  distance = DIST;
+
+  private readonly pivot = new THREE.Vector3();
+  private readonly pos = new THREE.Vector3();
+  private readonly target = new THREE.Vector3();
+  private readonly fromPos = new THREE.Vector3();
+  private readonly fromTarget = new THREE.Vector3();
+  private fromFov = FOV;
+  private blend = 1;
+  private blendTime = 1.6;
+  private phase: GamePhase | null = null;
+  private lookIdle = 10;
+  private fovBase = FOV;
+  private glideK = 0;
+  private titleAngle = 0.62;
+  private warp = -1;
+  private wonTime = 0;
+  private wasDead = false;
+  private initialised = false;
+  private lastNow = 0;
+
+  private readonly dir = new THREE.Vector3();
+  private readonly right = new THREE.Vector3();
+  private readonly upv = new THREE.Vector3();
+  private readonly tmp = new THREE.Vector3();
+  private readonly rayDir = new THREE.Vector3();
+  private readonly hit: RayHit = createRayHit();
+
+  constructor(private world: BvhCollisionWorld) {}
+
+  /** World-space yaw the player moves toward when pushing the stick forward. */
+  get forwardYaw(): number { return this.yaw + Math.PI; }
+
+  /** Put the camera straight behind the player, instantly. */
+  snapBehind(ctrl: PlayerController): void {
+    this.yaw = wrapAngle(ctrl.yaw + Math.PI);
+    this.pitch = PITCH_DEFAULT;
+    this.pivot.copy(ctrl.renderPos); this.pivot.y += 1.55;
+    this.distance = DIST;
+    this.lookIdle = 10;
+  }
+
+  update(dt: number, ctx: GameContext, ctrl: PlayerController): void {
+    const cam = ctx.camera;
+    const phase = ctx.game.phase;
+
+    if (!this.initialised) { this.initialised = true; this.snapBehind(ctrl); this.warp = ctrl.warpCount; }
+    if (ctrl.warpCount !== this.warp) {
+      // Teleport / respawn: no long swoosh across the map.
+      this.warp = ctrl.warpCount;
+      this.snapBehind(ctrl);
+      if (phase === 'playing') this.blend = 1;
+    }
+    if (phase !== this.phase) {
+      if (this.phase !== null) {
+        this.fromPos.copy(cam.position); this.fromTarget.copy(this.target); this.fromFov = this.fovBase;
+        this.blend = 0;
+        this.blendTime = phase === 'playing' ? 2.2 : 1.6;
+        if (phase === 'playing') this.snapBehind(ctrl);
+      }
+      this.phase = phase;
+    }
+
+    let fov = FOV;
+    if (phase === 'title' || phase === 'loading') {
+      fov = FOV_TITLE;
+      this.updateTitle(dt, ctx);
+    } else {
+      fov = this.updateFollow(dt, ctx, ctrl, phase === 'won');
+    }
+
+    // Eased hand-over between modes.
+    // (Wall-clock time: a transition must also finish on machines so slow that the game clock is clamped.)
+    const now = performance.now();
+    const real = Math.max(dt, Math.min((now - this.lastNow) / 1000, 0.25));
+    this.lastNow = now;
+    if (this.blend < 1) {
+      this.blend = Math.min(1, this.blend + real / this.blendTime);
+      const k = smooth(this.blend);
+      this.pos.lerpVectors(this.fromPos, this.pos, k);
+      this.target.lerpVectors(this.fromTarget, this.target, k);
+      fov = THREE.MathUtils.lerp(this.fromFov, fov, k);
+    }
+    this.fovBase = fov;
+
+    cam.position.copy(this.pos);
+    cam.lookAt(this.target);
+
+    // Portrait-aware field of view: `fov` is what a landscape screen gets vertically.
+    let v = fov;
+    const vFromH = (2 * Math.atan(Math.tan(MIN_HFOV / 2) / cam.aspect) * 180) / Math.PI;
+    if (vFromH > v) v = Math.min(MAX_VFOV, vFromH + (fov - FOV) * 0.6);
+    if (Math.abs(cam.fov - v) > 0.01) { cam.fov = v; cam.updateProjectionMatrix(); }
+  }
+
+  // ------------------------------------------------------------------ title: slow orbit around citadel & belfry
+  private updateTitle(dt: number, ctx: GameContext): void {
+    const t = ctx.level.tower;
+    const citadel = ctx.level.islands[0];
+    this.titleAngle += dt * 0.055;
+    const portrait = ctx.camera.aspect < 1;
+    const cx = (citadel.x + t.base[0]) * 0.5, cz = (citadel.z + t.base[2]) * 0.5;
+    const r = (portrait ? 96 : 74) + Math.sin(ctx.elapsed * 0.11) * 4;
+    const h = citadel.topY + t.height * (portrait ? 0.9 : 0.62) + Math.sin(ctx.elapsed * 0.17) * 3;
+    this.pos.set(cx + Math.sin(this.titleAngle) * r, h, cz + Math.cos(this.titleAngle) * r);
+    this.target.set(cx, citadel.topY + t.height * 0.47, cz);
+  }
+
+  // ------------------------------------------------------------------ gameplay follow / win orbit
+  private updateFollow(dt: number, ctx: GameContext, ctrl: PlayerController, won: boolean): number {
+    const input = ctx.input;
+    const p = ctrl.renderPos;
+    const portrait = ctx.camera.aspect < 1;
+    const gliding = ctrl.gliding;
+    this.glideK += ((gliding ? 1 : 0) - this.glideK) * (1 - Math.exp(-3.2 * dt));
+
+    // ---- orbit angles
+    if (won) {
+      // Swing round to the hero's face (they are cheering), then keep circling slowly.
+      this.wonTime += dt;
+      const k = Math.max(0, 1 - this.wonTime / 3);
+      const toFront = wrapAngle(ctrl.renderYaw + 0.4 - this.yaw);
+      this.yaw = wrapAngle(this.yaw + toFront * (1 - Math.exp(-2.6 * k * dt)) + dt * 0.22 * (1 - k));
+      this.pitch += (0.2 - this.pitch) * (1 - Math.exp(-1.5 * dt));
+    } else {
+      this.wonTime = 0;
+      const lx = input.look.x, ly = input.look.y;
+      if (Math.abs(lx) + Math.abs(ly) > 1e-5) {
+        this.yaw = wrapAngle(this.yaw - lx);
+        this.pitch = THREE.MathUtils.clamp(this.pitch - ly, PITCH_MIN, PITCH_MAX);
+        this.lookIdle = 0;
+      } else this.lookIdle += dt;
+
+      // Gentle auto-recentring behind the direction of travel (the only way to steer the view with one thumb).
+      const v = ctrl.vel;
+      const speed = Math.hypot(v.x, v.z);
+      const delay = gliding ? 0.45 : input.lastDevice === 'touch' ? 0.55 : input.lastDevice === 'gamepad' ? 0.9 : 1.4;
+      if (ctx.player.controllable && !ctrl.dead && this.lookIdle > delay && speed > 1.2) {
+        const ramp = Math.min(1, (this.lookIdle - delay) / 0.6) * Math.min(1, speed / 5);
+        const diff = wrapAngle(Math.atan2(v.x, v.z) + Math.PI - this.yaw);
+        // sin(): strongest when moving sideways, nothing when running straight at the camera (no flip-flopping).
+        const rate = (gliding ? 2.3 : 1.25) * ramp;
+        this.yaw = wrapAngle(this.yaw + Math.sin(diff) * rate * dt * (Math.abs(diff) > Math.PI / 2 ? 0.6 : 1));
+        const restPitch = gliding ? PITCH_GLIDE : PITCH_DEFAULT;
+        this.pitch += (restPitch - this.pitch) * (1 - Math.exp(-0.9 * ramp * dt));
+      }
+    }
+
+    // ---- pivot: follows the head, a little late (sense of speed), vertically lazier during jumps
+    const targetY = p.y + 1.55 + this.glideK * 0.35;
+    if (!ctrl.dead) {
+      const kh = 1 - Math.exp(-(gliding ? 9 : 14) * dt);
+      this.pivot.x += (p.x - this.pivot.x) * kh;
+      this.pivot.z += (p.z - this.pivot.z) * kh;
+      const rateY = ctrl.grounded ? 9 : gliding || ctrl.inUpdraft ? 6 : ctrl.vel.y > 0 ? 3 : 6;
+      this.pivot.y += (targetY - this.pivot.y) * (1 - Math.exp(-rateY * dt));
+      // Never let the body leave the frame.
+      const dx = this.pivot.x - p.x, dz = this.pivot.z - p.z, dh = Math.hypot(dx, dz);
+      if (dh > 1.4) { this.pivot.x = p.x + (dx / dh) * 1.4; this.pivot.z = p.z + (dz / dh) * 1.4; }
+      this.pivot.y = THREE.MathUtils.clamp(this.pivot.y, targetY - 1.6, targetY + 2.2);
+    }
+    this.wasDead = ctrl.dead;
+
+    // ---- arm
+    const cp = Math.cos(this.pitch);
+    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    let want = THREE.MathUtils.lerp(DIST, DIST_GLIDE, this.glideK) * (portrait ? 1.08 : 1);
+    if (won) want = 8.2;
+    const free = this.armLength(want);
+    if (free < this.distance) this.distance += (free - this.distance) * (1 - Math.exp(-40 * dt));
+    else this.distance = Math.min(free, this.distance + (2.5 + (free - this.distance) * 3) * dt);
+
+    this.pos.copy(this.pivot).addScaledVector(this.dir, this.distance);
+    if (ctrl.dead) {
+      // Fallen: the camera stays where it is and watches the body sink into the clouds.
+      this.target.lerp(this.tmp.set(p.x, p.y + 1, p.z), 1 - Math.exp(-6 * dt));
+    } else {
+      // Aim above the head so the character sits in the lower part of the frame and the horizon stays visible.
+      const lift = (portrait ? 1.0 : 0.75) * Math.min(1, this.distance / 3);
+      this.target.set(this.pivot.x, this.pivot.y + lift, this.pivot.z);
+    }
+
+    const fall = THREE.MathUtils.smoothstep(-ctrl.vel.y, 14, 34);
+    return FOV + this.glideK * 7 + (gliding ? 0 : fall * 6);
+  }
+
+  /** Longest free arm (≤ want) from the pivot along `dir`: centre ray plus four whiskers covering the near plane. */
+  private armLength(want: number): number {
+    const margin = 0.3;
+    this.right.set(this.dir.z, 0, -this.dir.x);
+    if (this.right.lengthSq() < 1e-6) this.right.set(1, 0, 0); else this.right.normalize();
+    this.upv.crossVectors(this.dir, this.right).normalize();
+    let best = want;
+    for (let i = 0; i < 5; i++) {
+      this.tmp.copy(this.pivot).addScaledVector(this.dir, want);
+      if (i > 0) {
+        this.tmp.addScaledVector(this.right, i < 3 ? (i === 1 ? 0.42 : -0.42) : 0);
+        this.tmp.addScaledVector(this.upv, i >= 3 ? (i === 3 ? 0.3 : -0.3) : 0);
+      }
+      this.rayDir.subVectors(this.tmp, this.pivot);
+      const len = this.rayDir.length();
+      this.rayDir.divideScalar(len);
+      if (this.world.raycastInto(this.pivot, this.rayDir, len + margin, this.hit)) {
+        best = Math.min(best, Math.max(0.6, (this.hit.distance - margin) * (want / len)));
+      }
+    }
+    return best;
+  }
+}
