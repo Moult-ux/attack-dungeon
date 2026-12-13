@@ -16,6 +16,7 @@
  *   --keys "KeyW:1500,Space:200"   hold keys in sequence (code:ms) before the screenshot
  *   --burst n --every ms       take n screenshots (out-0.png, out-1.png…) spaced by ms
  *   --dist                     test the production build (dist/) instead of the dev server
+ *   --outdir dir               with --dist: serve another build directory (e.g. dist-artifact)
  *   --dsf n                    device scale factor (default 1)
  *   --script file.mjs          run a scenario instead of the single screenshot: the file default-exports
  *                              async ({ page, shot(name), info(), sleep(ms), frames(n), ev(js), log, out, dir }) => {…}
@@ -45,7 +46,7 @@ const touch = device !== 'desktop';
 let port = 5200 + Math.floor(Math.random() * 2000);
 if ((port >= 6665 && port <= 6669) || port === 6697) port += 40;
 const server = opt('dist')
-  ? await preview({ root, preview: { port, strictPort: false }, logLevel: 'silent' })
+  ? await preview({ root, build: { outDir: opt('outdir', 'dist') }, preview: { port, strictPort: false }, logLevel: 'silent' })
   : await createServer({ root, server: { port, strictPort: false, hmr: false }, logLevel: 'silent', clearScreen: false });
 if (!opt('dist')) await server.listen();
 const base = (server.resolvedUrls?.local?.[0] ?? `http://localhost:${port}/`);
