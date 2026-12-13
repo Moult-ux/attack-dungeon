@@ -51,8 +51,10 @@ const browser = await chromium.launch({
 const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +opt('dsf', 1), hasTouch: touch, isMobile: touch });
 const page = await context.newPage();
 const problems = [];
-page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`[${m.type()}] ${m.text()}`); });
-page.on('pageerror', (e) => problems.push(`[pageerror] ${e.message}`));
+// Software-GPU noise that says nothing about the game.
+const NOISE = /GPU stall due to ReadPixels|Instance dropped in popErrorScope/;
+page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !NOISE.test(m.text())) problems.push(`[${m.type()}] ${m.text()}`); });
+page.on('pageerror', (e) => { if (!NOISE.test(e.message)) problems.push(`[pageerror] ${e.message}`); });
 page.on('requestfailed', (r) => problems.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
 page.on('response', (r) => { if (r.status() >= 400) problems.push(`[http ${r.status()}] ${r.url()}`); });
 
