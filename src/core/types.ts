@@ -139,6 +139,8 @@ export interface RenderBundle {
   render(): void;
   /** Call on resize / quality change. */
   resize(): void;
+  /** Optional read-only probes for tests and `__game.info()`. */
+  debug?: { pixelRatio(): number; fps(): number; postFX(): Quality['postFX'] };
 }
 
 // ---------------------------------------------------------------- context

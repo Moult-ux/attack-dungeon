@@ -46,6 +46,8 @@ export class CameraRig {
   private titleAngle = 0.62;
   private warp = -1;
   private wonTime = 0;
+  /** 0..1: how much the view is given to the finale show. */
+  private showK = 0;
   private wasDead = false;
   private initialised = false;
   private lastNow = 0;
@@ -166,7 +168,16 @@ export class CameraRig {
       const v = ctrl.vel;
       const speed = Math.hypot(v.x, v.z);
       const delay = gliding ? 0.45 : input.lastDevice === 'touch' ? 0.55 : input.lastDevice === 'gamepad' ? 0.9 : 1.4;
-      if (ctx.player.controllable && !ctrl.dead && this.lookIdle > delay && speed > 1.2) {
+      // Finale (all crystals found, fireworks over the belfry): unless the player takes the view, turn it to the show.
+      const tower = ctx.level.tower;
+      const tdx = p.x - tower.base[0], tdz = p.z - tower.base[2];
+      const finale = ctx.game.collected.size >= ctx.game.total && ctx.game.total > 0 && !ctrl.dead && Math.hypot(tdx, tdz) > 9;
+      this.showK += ((finale && this.lookIdle > 0.8 ? 1 : 0) - this.showK) * (1 - Math.exp(-1.4 * dt));
+      if (finale && this.lookIdle > 0.8) {
+        const k = 1 - Math.exp(-1.5 * dt);
+        this.yaw = wrapAngle(this.yaw + wrapAngle(Math.atan2(tdx, tdz) - this.yaw) * k);
+        this.pitch += (-0.06 - this.pitch) * k;
+      } else if (ctx.player.controllable && !ctrl.dead && this.lookIdle > delay && speed > 1.2) {
         const ramp = Math.min(1, (this.lookIdle - delay) / 0.6) * Math.min(1, speed / 5);
         const diff = wrapAngle(Math.atan2(v.x, v.z) + Math.PI - this.yaw);
         // sin(): strongest when moving sideways, nothing when running straight at the camera (no flip-flopping).
@@ -207,7 +218,8 @@ export class CameraRig {
       this.target.lerp(this.tmp.set(p.x, p.y + 1, p.z), 1 - Math.exp(-6 * dt));
     } else {
       // Aim above the head so the character sits in the lower part of the frame and the horizon stays visible.
-      const lift = (portrait ? 1.0 : 0.75) * Math.min(1, this.distance / 3);
+      // (During the finale the aim rises toward the sky above the belfry; the hero stays at the bottom of the frame.)
+      const lift = ((portrait ? 1.0 : 0.75) + (won ? 0 : this.showK * 3.4)) * Math.min(1, this.distance / 3);
       this.target.set(this.pivot.x, this.pivot.y + lift, this.pivot.z);
     }
 

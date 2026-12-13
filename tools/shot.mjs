@@ -17,12 +17,15 @@
  *   --burst n --every ms       take n screenshots (out-0.png, out-1.png…) spaced by ms
  *   --dist                     test the production build (dist/) instead of the dev server
  *   --dsf n                    device scale factor (default 1)
+ *   --script file.mjs          run a scenario instead of the single screenshot: the file default-exports
+ *                              async ({ page, shot(name), info(), sleep(ms), ev(js), log, out, dir }) => {…}
+ *                              (shot() saves <dir>/<name>.png). Used for playthroughs and input tests.
  */
 import { createRequire } from 'node:module';
 import { createServer, preview } from 'vite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // Playwright is pre-installed globally (resolved through NODE_PATH, which only CommonJS require honours).
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -38,7 +41,9 @@ const sizes = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] }
 const [w, h] = opt('size') ? String(opt('size')).split('x').map(Number) : sizes[device] ?? sizes.desktop;
 const touch = device !== 'desktop';
 
-const port = 5200 + Math.floor(Math.random() * 2000);
+// Chromium refuses a few ports in this range (IRC: 6665-6669, 6697) with ERR_UNSAFE_PORT.
+let port = 5200 + Math.floor(Math.random() * 2000);
+if ((port >= 6665 && port <= 6669) || port === 6697) port += 40;
 const server = opt('dist')
   ? await preview({ root, preview: { port, strictPort: false }, logLevel: 'silent' })
   : await createServer({ root, server: { port, strictPort: false, hmr: false }, logLevel: 'silent', clearScreen: false });
@@ -53,7 +58,7 @@ const context = await browser.newContext({ viewport: { width: w, height: h }, de
 const page = await context.newPage();
 const problems = [];
 // Software-GPU noise that says nothing about the game.
-const NOISE = /GPU stall due to ReadPixels/;
+const NOISE = /GPU stall due to ReadPixels|GL Driver Message \(OpenGL, Performance/;
 page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !NOISE.test(m.text())) problems.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', (e) => { if (!NOISE.test(e.message)) problems.push(`[pageerror] ${e.message}`); });
 page.on('requestfailed', (r) => problems.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
@@ -62,6 +67,8 @@ page.on('response', (r) => { if (r.status() >= 400) problems.push(`[http ${r.sta
 const params = new URLSearchParams(opt('params', '') === true ? '' : opt('params', ''));
 if (backend === 'webgl') params.set('webgl', '1');
 if (touch) params.set('touch', '1');
+// One frame at a time: without this the page queues frames far faster than the software GPU draws them.
+if (!params.has('sync')) params.set('sync', '1');
 let code = 0;
 try {
   const t0 = Date.now();
@@ -77,12 +84,24 @@ try {
       await page.keyboard.down(key); await page.waitForTimeout(+ms || 200); await page.keyboard.up(key);
     }
   }
-  await page.waitForTimeout(wait);
   mkdirSync(dirname(out), { recursive: true });
+  if (opt('script')) {
+    const mod = await import(pathToFileURL(resolve(process.cwd(), String(opt('script')))).href);
+    const dir = dirname(out);
+    await mod.default({
+      page, out, dir, context,
+      log: (...a) => console.log(...a),
+      sleep: (ms) => page.waitForTimeout(ms),
+      ev: (js) => page.evaluate(js),
+      info: () => page.evaluate(() => window.__game.info()),
+      shot: async (name) => { const f = resolve(dir, name + '.png'); await page.screenshot({ path: f, timeout: 180000 }); console.log('saved', f); return f; },
+    });
+  }
+  await page.waitForTimeout(opt('script') ? 0 : wait);
   const burst = +opt('burst', 1), every = +opt('every', 500);
-  for (let i = 0; i < burst; i++) {
+  for (let i = 0; i < (opt('script') ? 0 : burst); i++) {
     const file = burst > 1 ? out.replace(/\.png$/, `-${i}.png`) : out;
-    await page.screenshot({ path: file });
+    await page.screenshot({ path: file, timeout: 180000 });
     console.log('saved', file);
     if (i < burst - 1) await page.waitForTimeout(every);
   }
@@ -95,6 +114,7 @@ try {
   try { await page.screenshot({ path: out.replace(/\.png$/, '-failed.png') }); console.log('saved', out.replace(/\.png$/, '-failed.png')); } catch {}
 }
 console.log(problems.length ? `problems (${problems.length}):\n` + [...new Set(problems)].slice(0, 40).join('\n') : 'no console errors/warnings');
-await browser.close();
-await (server.close?.() ?? server.httpServer?.close());
+// Do not wait for graceful shutdowns: the software GPU process can take a minute to exit.
+setTimeout(() => process.exit(code), 3000).unref?.();
+await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 2500))]);
 process.exit(code);

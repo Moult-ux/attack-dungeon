@@ -9,7 +9,8 @@ import { sstep } from './tsl';
 
 type Node = any;
 
-export const GRASS = { base: 0x6cc24a, dark: 0x4ea43d, sun: 0xa3d64e, tip: 0xd3ea6c, dry: 0xc7c765 };
+// A touch below the art bible's #6cc24a: under the midday sun + sky fill the lit result lands on it instead of on neon.
+export const GRASS = { base: 0x62b446, dark: 0x48983a, sun: 0x98cb4b, tip: 0xcde468, dry: 0xc2c262 };
 
 /**
  * Grass ground colour at world xz. `vertex` = build for the vertex stage (explicit mip level).

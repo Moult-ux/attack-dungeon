@@ -42,6 +42,8 @@ const CLIPS = {
   'T-Pose': 'tpose',
 };
 /** Rigid attachments (node names) that stay on the character. Everything else hanging off a bone is removed. */
+/** Hat brim: radii beyond `crown` (model units, hat space) keep only this fraction of their overhang. null = untouched. */
+const HAT_BRIM = { crown: 0.58, keep: 0.42 };
 const KEEP_ATTACHMENTS = /(_Helmet|_Hat|_Cape|_Hood|Mage_Hat|Barbarian_Hat|_Cowl)$/i;
 
 const io = new NodeIO();
@@ -85,6 +87,12 @@ function append(node, rigidJoint) {
     if (rigidJoint === undefined && !isIdentity(world)) throw new Error(`skinned mesh node ${node.getName()} is not at identity`);
     for (let i = 0; i < count; i++) {
       let p = pos.getElement(i, []), n = nor ? nor.getElement(i, []) : [0, 1, 0];
+      if (rigidJoint !== undefined && HAT_BRIM && /_Hat$/i.test(node.getName())) {
+        // The Mage's brim is wider than the whole character: seen from the chase camera the hero was a walking hat.
+        // Pull in everything beyond the crown radius (the crown itself must still fit the head).
+        const r = Math.hypot(p[0], p[2]);
+        if (r > HAT_BRIM.crown) { const k = (HAT_BRIM.crown + (r - HAT_BRIM.crown) * HAT_BRIM.keep) / r; p[0] *= k; p[2] *= k; }
+      }
       if (rigidJoint !== undefined) {
         p = mulPoint(world, p, 1);
         n = mulPoint(world, n, 0);

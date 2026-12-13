@@ -12,7 +12,7 @@ import { gameModule } from './game';
 import { playerModule } from './player';
 import { worldModule } from './world';
 import { cityModule } from './city';
-import { uiModule } from './ui';
+import { uiModule, isGamePaused } from './ui';
 import { audioModule } from './audio';
 
 async function boot() {
@@ -48,6 +48,8 @@ async function boot() {
 
   // Fixed init + update order. Do not reorder without checking ARCHITECTURE.md.
   const modules: GameModule[] = [inputModule, gameModule, playerModule, worldModule, cityModule, uiModule, audioModule];
+  // The simulation: frozen while the pause menu is open (input, UI and audio keep running, the frame is still drawn).
+  const simulated = new Set<GameModule>([gameModule, playerModule, worldModule, cityModule]);
   for (const m of modules) await m.init(ctx);
   ctx.collision.build();
   for (const m of modules) m.start?.(ctx);
@@ -66,12 +68,26 @@ async function boot() {
 
   let last = performance.now();
   let frames = 0;
+  // Test tool only (`?sync=1`): never submit a frame before the GPU has finished the previous one. A software GPU is
+  // far slower than the page, and without this the browser queues tens of seconds of frames (screenshots lag behind).
+  let gpuBusy = false;
+  const waitForGpu = () => {
+    const backend = ctx.render.renderer.backend as any;
+    const queue = backend.device?.queue;
+    if (queue?.onSubmittedWorkDone) { gpuBusy = true; const done = () => { gpuBusy = false; }; queue.onSubmittedWorkDone().then(done, done); }
+    else if (backend.gl) backend.gl.readPixels(0, 0, 1, 1, backend.gl.RGBA, backend.gl.UNSIGNED_BYTE, syncPixel); // finish() does not wait in Chromium
+  };
+  const syncPixel = new Uint8Array(4);
   ctx.render.renderer.setAnimationLoop(() => {
+    // Screenshot tool: hold the last frame (nothing updates, nothing is drawn) while the page is captured.
+    if (debug.frozen) { last = performance.now(); return; }
+    if (gpuBusy) return;
     const now = performance.now();
     const dt = Math.min((now - last) / 1000, 1 / 20);
     last = now;
-    ctx.elapsed += dt;
-    for (const m of modules) m.update?.(dt, ctx);
+    const paused = isGamePaused();
+    if (!paused) ctx.elapsed += dt;
+    for (const m of modules) if (!paused || !simulated.has(m)) m.update?.(dt, ctx);
     // End of frame: one-shot input values are consumed.
     ctx.input.jumpPressed = false;
     ctx.input.look.x = 0; ctx.input.look.y = 0;
@@ -80,6 +96,8 @@ async function boot() {
       camera.lookAt(ctx.cameraOverride.target);
     }
     ctx.render.render();
+    debug.sample();
+    if (debug.sync) waitForGpu();
     if (++frames === 3) { bootEl.classList.add('hidden'); debug.ready = true; }
   });
 }

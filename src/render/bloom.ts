@@ -10,6 +10,7 @@
  *   quality 'low'  : starts at 1/4 resolution, 4-tap box down, 4-tap box up              (basic postFX, phones)
  */
 import * as THREE from 'three/webgpu';
+import { LOOK } from './look';
 import { Fn, context, float, max, min, mix, passTexture, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 
 type N = any; // TSL nodes: the generated typings are too strict for free-form shader maths
@@ -30,9 +31,9 @@ export class SoftBloomNode extends THREE.Node {
   static get type() { return 'SoftBloomNode'; }
 
   /** HDR level where the glow starts (brightest channel). */
-  readonly threshold = uniform(1.0);
+  readonly threshold = uniform(LOOK.bloomThreshold);
   /** Softness of the shoulder above the threshold (HDR units). */
-  readonly knee = uniform(0.5);
+  readonly knee = uniform(LOOK.bloomKnee);
   /** 0..1 — how much of each wider level is kept while upsampling (higher = wider, softer). */
   readonly scatter = uniform(0.82);
 

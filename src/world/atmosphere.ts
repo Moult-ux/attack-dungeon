@@ -41,15 +41,15 @@ const KEYS: Key[] = [
     t: 0.7, zenith: 0x3168c9, mid: 0x9db4dc, horizon: 0xffd6a0, glow: 0xffb45e, glowAmt: 1.0,
     sun: 0xffc58a, sunI: 3.4, elev: 21, azim: -60,
     hemiSky: 0xb7c2f0, hemiGround: 0xd9b8a6, hemiI: 1.4,
-    cloudLit: 0xffe9c8, cloudShade: 0xc59fc0, cloudDeep: 0x9a82bd, haze: 0xffdcb4,
-    stars: 0, discSize: 1.25, discI: 10, fogDensity: 1.12,
+    cloudLit: 0xffddb2, cloudShade: 0xba93bd, cloudDeep: 0x9079b8, haze: 0xffd2a4,
+    stars: 0, discSize: 1.25, discI: 10, fogDensity: 1.0,
   },
   {
-    t: 1, zenith: 0x22276e, mid: 0x6c58ad, horizon: 0xff9a70, glow: 0xff7a3c, glowAmt: 1.25,
+    t: 1, zenith: 0x22276e, mid: 0x6c58ad, horizon: 0xff9a70, glow: 0xff7a3c, glowAmt: 1.1,
     sun: 0xff9463, sunI: 2.7, elev: 11, azim: -90,
     hemiSky: 0xa29cea, hemiGround: 0xa87f9c, hemiI: 1.75,
     cloudLit: 0xffb694, cloudShade: 0x7a62a8, cloudDeep: 0x51498f, haze: 0xf0a08c,
-    stars: 1, discSize: 1.6, discI: 11, fogDensity: 1.2,
+    stars: 1, discSize: 1.6, discI: 11, fogDensity: 1.0,
   },
 ];
 

@@ -112,7 +112,24 @@ export function createVegetation(ctx: GameContext, atmo: Atmosphere, layout: Wor
       if (d > -1 && d < b.length + 1 && lat < b.def.width / 2 + 0.5) return true;
     }
     for (const p of pools) if (Math.hypot(x - p.x, z - p.z) < p.r + 0.55) return true;
-    return false;
+    return covered(x, s.height(x, z), z);
+  };
+
+  // Is something solid standing on the ground here (a building, the fountain, a crate…)? Asked to the collision world,
+  // which holds every module's proxies by now. Walk down from the sky: a solid resting on the ground has no
+  // underside above it; a tree canopy or a balcony does, and grass is welcome underneath.
+  const DOWN = new THREE.Vector3(0, -1, 0), probe = new THREE.Vector3();
+  const covered = (x: number, groundY: number, z: number): boolean => {
+    let from = groundY + 60;
+    for (let i = 0; i < 6; i++) {
+      const top = ctx.collision.raycast(probe.set(x, from, z), DOWN, from - groundY + 1);
+      if (!top || top.point.y <= groundY + 0.22) return false; // nothing but the ground
+      // entered something at `top`: where does it end?
+      const under = ctx.collision.raycast(probe.set(x, top.point.y - 0.04, z), DOWN, top.point.y - groundY + 1);
+      if (!under || under.point.y <= groundY + 0.4) return true; // solid down to the ground
+      from = under.point.y - 0.04; // hollow underneath: keep looking below it
+    }
+    return true;
   };
 
   // ---------------------------------------------------------------- grass

@@ -37,10 +37,11 @@ export const citeToneMapping = Fn(([color, exposure]: [N, N]) => {
 
 export const DEFAULT_TONE_MAP: ToneMapName = 'cite';
 /**
- * 1.1: the other modules were authored through the stub renderer (ACES, which lifts the mid-tones by ~15–20 %).
- * This keeps their mid-tones where they were seen, with cleaner colours and brighter, airier highlights.
+ * The other modules were authored through the stub renderer (ACES, which lifts the mid-tones by ~15–20 %); 1.1 kept
+ * their mid-tones where they were seen. Calibrated down to 1.05 on the assembled game: with the real sky, sun and
+ * cloud sea the picture was a little hot (grass and plaster near clipping at midday).
  */
-export const DEFAULT_EXPOSURE = 1.1;
+export const DEFAULT_EXPOSURE = 1.05;
 
 export const TONE_MAP_CONSTANT: Record<ToneMapName, THREE.ToneMapping> = {
   cite: THREE.CustomToneMapping, // registered on the renderer by index.ts
@@ -69,21 +70,49 @@ export function toneMap(name: ToneMapName, hdr: N, exposure: N): N {
   return citeToneMapping(hdr, exposure);
 }
 
+/**
+ * The numbers of the look, calibrated on the assembled game (all modules together, both backends, timeOfDay 0 / 0.7 / 1).
+ * Debug override: `?look=vibrance:0.1,bloomThreshold:1.2,…` (any key of this object).
+ */
+export const LOOK = {
+  /**
+   * HDR level (brightest channel) where bloom starts. The sunlit cloud sea and the sky near the horizon sit between
+   * 1.0 and 1.3: with a threshold of 1.0 they threw a milky veil over every wide view. Real emissives are >= 2.
+   */
+  bloomThreshold: 1.3,
+  bloomKnee: 0.5,
+  bloomStrength: 1.7,
+  /** Extra bloom strength at dusk. */
+  bloomDusk: 0.35,
+  contrast: 0.15,
+  contrastDusk: 0.05,
+  vibrance: 0.16,
+  vibranceDusk: 0.06,
+  vignette: 0.17,
+  vignetteDusk: 0.09,
+};
+try {
+  for (const part of (new URLSearchParams(location.search).get('look') ?? '').split(',')) {
+    const [k, v] = part.split(':');
+    if (k in LOOK && Number.isFinite(parseFloat(v))) (LOOK as Record<string, number>)[k] = parseFloat(v);
+  }
+} catch { /* ignore */ }
+
 /** Uniforms of the grade. Values are eased with the time of day in `applyTimeOfDay`. */
 export function createLookUniforms(exposure: number) {
   return {
     exposure: uniform(exposure),
-    bloomStrength: uniform(1.7),
+    bloomStrength: uniform(LOOK.bloomStrength),
     /** 0..1 blend toward a smoothstep S-curve (display space). */
-    contrast: uniform(0.16),
+    contrast: uniform(LOOK.contrast),
     /** Vibrance-style boost: weakly saturated colours gain the most, pure colours almost nothing. */
-    vibrance: uniform(0.22),
+    vibrance: uniform(LOOK.vibrance),
     /** Split toning, signed display-space offsets. */
     shadowTint: uniform(new THREE.Vector3(-0.01, -0.003, 0.016)),
     highlightTint: uniform(new THREE.Vector3(0.022, 0.008, -0.02)),
     /** Black floor (art bible: "no pure black anywhere", shadows blue-violet). */
     lift: uniform(new THREE.Vector3(0.014, 0.013, 0.026)),
-    vignette: uniform(0.17),
+    vignette: uniform(LOOK.vignette),
     vignetteTint: uniform(new THREE.Vector3(0.12, 0.1, 0.3)),
   };
 }
@@ -94,9 +123,10 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 /** Eases the grade from a crisp midday to a warmer, glowier dusk (subtle: the sky and lights do the real work). */
 export function applyTimeOfDay(u: LookUniforms, timeOfDay: number): void {
   const t = smooth(Math.min(1, Math.max(0, timeOfDay)));
-  u.bloomStrength.value = 1.7 + 0.6 * t;
-  u.vibrance.value = 0.22 + 0.06 * t;
-  u.vignette.value = 0.17 + 0.09 * t;
+  u.bloomStrength.value = LOOK.bloomStrength + LOOK.bloomDusk * t;
+  u.contrast.value = LOOK.contrast + LOOK.contrastDusk * t;
+  u.vibrance.value = LOOK.vibrance + LOOK.vibranceDusk * t;
+  u.vignette.value = LOOK.vignette + LOOK.vignetteDusk * t;
   u.highlightTint.value.set(0.022 + 0.012 * t, 0.008, -0.02 - 0.008 * t);
   u.shadowTint.value.set(-0.01, -0.003 - 0.004 * t, 0.016 + 0.012 * t);
 }

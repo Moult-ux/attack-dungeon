@@ -32,10 +32,13 @@ export const worldModule: GameModule = {
     createIslands(ctx, atmo, layout);
     clouds = createClouds(ctx, atmo, layout);
     createBridges(ctx, layout);
-    vegetation = createVegetation(ctx, atmo, layout);
     createWater(ctx, atmo, layout);
     createDistant(ctx, atmo);
     createLife(ctx, atmo);
+  },
+  start(ctx) {
+    // Planted last, once every module has registered its colliders: nothing grows under a house, a fountain or a crate.
+    vegetation = createVegetation(ctx, atmo, layout);
   },
   update(dt, ctx) {
     atmo.update(dt, ctx);
