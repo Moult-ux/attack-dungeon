@@ -104,7 +104,8 @@ export class CameraRig {
       fov = FOV_TITLE;
       this.updateTitle(dt, ctx);
     } else {
-      fov = this.updateFollow(dt, ctx, ctrl, phase === 'won');
+      // The victory orbit lasts until the win card is dismissed; then the chase camera comes back (free roam).
+      fov = this.updateFollow(dt, ctx, ctrl, phase === 'won' && !ctx.game.freeRoam);
     }
 
     // Eased hand-over between modes.

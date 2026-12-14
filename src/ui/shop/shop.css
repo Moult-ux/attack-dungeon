@@ -1,0 +1,33 @@
+/* Shop & purse — PLACEHOLDER styles (lead). Owner: the « boutique-ui » builder. Sizes in em of #ui (see ../ui.css).
+   Loaded BEFORE ui.css (import order): override its rules with a more specific selector (.cp-modal.cp-shop…). */
+.cp-purse {
+  position: absolute; left: calc(var(--sl) + 1.5em); top: calc(var(--st) + 5.3em);
+  display: flex; align-items: center; gap: .4em; padding: .22em .9em .26em .4em; border-radius: 1.2em;
+  border: .16em solid var(--ink); background: linear-gradient(180deg, var(--g1), var(--g2));
+  text-shadow: var(--ol); font-variant-numeric: tabular-nums;
+  opacity: 0; transform: translateX(-140%); transition: transform .4s cubic-bezier(.2,1.4,.4,1), opacity .3s ease;
+}
+.cp-hud.show .cp-purse.show { opacity: 1; transform: none; }
+.cp-purse-coin { width: 1.3em; height: 1.3em; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3a0, #ffd53d 45%, #ff9d1c); border: .12em solid var(--ink); box-sizing: border-box; }
+.cp-purse b { font-size: 1.25em; font-weight: 900; }
+
+.cp-root .cp-shop-prompt { /* .cp-root: beat `.cp-btn { position: relative; pointer-events: auto }` of ui.css */
+  position: absolute; right: calc(var(--sr) + 2.4em); bottom: calc(var(--sb) + 10.4em);
+  opacity: 0; pointer-events: none; transform: translateY(.6em) scale(.9); transition: transform .2s cubic-bezier(.2,1.6,.4,1), opacity .15s ease;
+}
+.cp-root .cp-shop-prompt.show { opacity: 1; pointer-events: auto; transform: none; }
+
+/* Not a pause: no veil, no blur — the hero in the fitting room stays visible on the left (landscape) / above (portrait). */
+.cp-modal.cp-shop { justify-items: end; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.cp-shop .cp-shop-card { width: 46%; max-height: 88%; display: flex; flex-direction: column; }
+.cp-shop .cp-card-body { overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.cp-shop-purse { margin-bottom: .6em; color: #ffe169; text-shadow: var(--ol); }
+.cp-shop-row { display: flex; align-items: center; justify-content: space-between; gap: .6em; padding: .35em 0; border-top: .08em solid rgba(255,255,255,.18); }
+.cp-shop-name { text-align: left; }
+.cp-shop-name small { display: block; font-weight: 600; opacity: .8; font-size: .78em; }
+.cp-shop-row .cp-btn { font-size: .78em; flex: none; }
+.cp-shop-foot { margin-top: .8em; }
+@media (orientation: portrait) {
+  .cp-modal.cp-shop { align-items: end; justify-items: center; padding-bottom: 0; }
+  .cp-shop .cp-shop-card { width: 100%; max-height: 54%; border-radius: 1.4em 1.4em 0 0; }
+}

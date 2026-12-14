@@ -4,6 +4,8 @@
  * Owned by core — module agents must not edit this file (report needed changes instead).
  */
 
+import type { ItemId } from './catalogue';
+
 export type Vec3 = readonly [x: number, y: number, z: number];
 
 export interface Island {
@@ -41,6 +43,81 @@ export interface Tower {
   platformRadius: number;
 }
 
+// ---------------------------------------------------------------- treasure & shop (design: docs/design/boutique.md)
+export type ChestTier = 'bois' | 'dore' | 'royal';
+
+/** What each tier pays and how it is called. One coin of the fountain = one pièce. */
+export const CHEST_TIERS: Record<ChestTier, { name: string; coins: number }> = {
+  bois: { name: 'Coffre en bois', coins: 10 },
+  dore: { name: 'Coffre doré', coins: 25 },
+  royal: { name: 'Coffre royal', coins: 50 },
+};
+
+/**
+ * A treasure chest. Opened by touching it (no button); full again at every new run.
+ * Every position below was measured against the collision world and every route flown with the real controller
+ * (tools/scenarios/treasure.mjs re-checks them: run it after any change to islands, colliders or this list).
+ */
+export interface Chest {
+  id: string;
+  tier: ChestTier;
+  /** Name in the Carnet once found, e.g. « Sous le pont de corde ». */
+  name: string;
+  /** Riddle shown in the Carnet until the chest has been found once. */
+  riddle: string;
+  /** Island the chest belongs to for the Carnet grouping (an island id), or 'ciel' for the balloons. */
+  place: string;
+  /** Centre of the chest's base: on solid ground, or the base of a chest hanging in the sky (`airborne`). */
+  position: Vec3;
+  /** Facing of the lock: front = (sin yaw, 0, cos yaw). */
+  yaw: number;
+  /** Hangs under a striped balloon in open air: fly through it. No collider. */
+  airborne: boolean;
+  /** Pickup radius (m) around the chest's centre (base + 0.5 m), measured from the hero's chest; swept test. */
+  radius: number;
+  /** Royal chests also give this item the first time (owned for ever, equipped at once). */
+  reward?: ItemId;
+}
+
+/** A gold coin floating in the air: +1 pièce. Coins come in short trails that teach a route to a chest. */
+export interface LooseCoin { id: string; trail: string; position: Vec3 }
+
+/** Small plank nest built by city/ on a natural rock needle so that a chest (and a hero) can stand there. */
+export interface Perch {
+  id: string;
+  /** Centre of the walkable plank top. */
+  position: Vec3;
+  /** Half-width of the square plank deck. */
+  half: number;
+}
+
+/**
+ * The shop « Chez Chouette »: the little curtained stage of the Marché, run by Madame Chouette the owl.
+ * city/ builds it from these numbers, ui/ shows the prompt and the screen, player/ poses the hero and the camera.
+ */
+export interface Shop {
+  island: string;
+  name: string;
+  merchantName: string;
+  /** Centre of the stage deck (walkable top, 5.2 × 3.4 m) and its facing (front = toward the square). */
+  stage: { position: Vec3; yaw: number };
+  /** Where the merchant perches (feet), on the front edge of the stage, and where she looks by default. */
+  merchant: { position: Vec3; yaw: number };
+  /**
+   * The golden rug on the grass in front of the stage. Standing within `radius` of it (on the ground, slowly) makes
+   * the « Boutique » prompt appear; the prompt goes away beyond `leaveRadius`.
+   */
+  rug: { position: Vec3; radius: number; leaveRadius: number };
+  /** Fitting room: while the shop is open the hero hovers here with the glider open, facing `yaw`. */
+  fitting: { position: Vec3; yaw: number };
+  /** Camera of the shop screen in landscape (the UI panel covers the right side) and in portrait (bottom sheet). */
+  camera: { position: Vec3; target: Vec3; portrait: { position: Vec3; target: Vec3 } };
+  /** Nothing else (chest, coin, crystal, respawn) may sit within this distance of the rug. */
+  clearRadius: number;
+  /** Centre of the bouquet of the « Feu d’artifice » item. */
+  fireworks: Vec3;
+}
+
 export interface LevelData {
   cloudY: number;
   /** Below this the player has fallen: fade out and respawn. */
@@ -51,6 +128,12 @@ export interface LevelData {
   updrafts: Updraft[];
   crystals: Crystal[];
   tower: Tower;
+  chests: Chest[];
+  looseCoins: LooseCoin[];
+  perches: Perch[];
+  shop: Shop;
+  /** Pièces credited when the 12th crystal is taken (« Le Trésor de la Cité »). */
+  finalePrize: number;
 }
 
 const island = (id: string, name: string, theme: Island['theme'], x: number, z: number, topY: number, flatRadius: number, radius: number, respawnOffset: readonly [number, number] = [0, 0]): Island =>
@@ -113,12 +196,100 @@ const crystals: Crystal[] = [
   { id: 'c_watch', position: [48, 69.3, 42], airborne: false },
 ];
 
+// ---------------------------------------------------------------- treasure
+const R_GROUND = 1.7, R_PERCH = 2.4, R_AIR = 2.6;
+const chest = (id: string, tier: ChestTier, place: string, position: Vec3, yaw: number, name: string, riddle: string, o: { airborne?: boolean; radius?: number; reward?: ItemId } = {}): Chest =>
+  ({ id, tier, place, position, yaw, name, riddle, airborne: !!o.airborne, radius: o.radius ?? (o.airborne ? R_AIR : R_GROUND), reward: o.reward });
+
+/** Plank nests on two natural rock needles (tops measured at y = 25.05 and 41.72). */
+const perches: Perch[] = [
+  { id: 'p_plongeon', position: [34.0, 25.2, 27.4], half: 1.3 },
+  { id: 'p_pont', position: [44.8, 41.87, -11.6], half: 1.3 },
+];
+
+const chests: Chest[] = [
+  // --- Place du Beffroi
+  chest('k_bienvenue', 'bois', 'citadel', [2, 60, 11], 0.93, 'Le coffre de bienvenue', 'Juste devant toi, au réveil.'),
+  chest('k_taverne', 'bois', 'citadel', [24.2, 59.86, 5.2], 1.36, 'Derrière la taverne', 'Je me cache derrière la maison qui sent bon la soupe.'),
+  chest('k_beffroi', 'bois', 'citadel', [-11.9, 60, -14.2], -2.58, 'Derrière le Beffroi', 'Fais le tour de la grande tour, côté sapins.'),
+  chest('k_toit_taverne', 'dore', 'citadel', [19.9, 71.17, 3.4], -1.96, 'Le toit de la taverne', 'Suis les fanions du Beffroi jusqu’à la cheminée qui fume.'),
+  chest('k_plongeon', 'royal', 'citadel', [34.0, 25.2, 27.4], -2.25, 'Le Grand Plongeon', 'Tout en bas, entre la Place et la Vigie. Il faut oser plonger !', { radius: R_PERCH, reward: 'voile:royale' }),
+  // --- under the rope bridge to the market
+  chest('k_pont', 'dore', 'market', [44.8, 41.87, -11.6], -2.4, 'Sous le pont de corde', 'Les gens du Marché me marchent au-dessus de la tête.', { radius: R_PERCH }),
+  // --- Quartier du Marché
+  chest('k_auvent', 'bois', 'market', [62.0, 54.79, -25.2], 0.35, 'Sur l’auvent jaune', 'Une caisse, deux caisses… et hop, sur le toit rayé !'),
+  chest('k_toit_rouge', 'dore', 'market', [60.8, 61.5, -29.0], -0.9, 'Le grand toit rouge', 'Sur la plus haute maison du Marché. Viens par le ciel !'),
+  // --- Île du Moulin
+  chest('k_moulin', 'bois', 'mill', [-70.5, 54, 23.3], -1.9, 'Derrière le moulin', 'Fais le tour des grandes ailes.'),
+  chest('k_chapeau', 'dore', 'mill', [-64.3, 68.89, 23.2], 1.57, 'Le chapeau du moulin', 'Plus haut que les ailes qui tournent.'),
+  // --- Jardins Suspendus
+  chest('k_kiosque', 'bois', 'garden', [-21.4, 40.2, -78.6], -0.6, 'Sous le kiosque', 'À l’ombre, sous la lanterne du jardin.'),
+  chest('k_cerisier', 'dore', 'garden', [-33.3, 45.6, -62.7], 0.9, 'Dans le cerisier', 'Dans l’arbre rose, près de l’étang.'),
+  // --- Rocher du Mage
+  chest('k_mage', 'bois', 'mage', [14.2, 35.98, 76.8], -1.5, 'Derrière la tour du mage', 'Le mage ne regarde jamais derrière sa tour.'),
+  chest('k_tour', 'dore', 'mage', [20.0, 48.0, 78.1], 3.0, 'Dans la tour brisée', 'Entre le bas et le haut de la tour cassée.'),
+  // --- La Vigie
+  chest('k_vigie', 'royal', 'watch', [44.8, 71.5, 38.8], -2.36, 'Le nid de la Vigie', 'L’échelle est trop courte. Il faut arriver par le ciel !', { reward: 'sillage:comete' }),
+  // --- balloons: each hangs on a natural glide line and shows a shortcut
+  chest('k_ballon_est', 'dore', 'ciel', [24.5, 80.0, 24.1], -2.2, 'Le ballon de l’Est', 'Du haut du Beffroi, vole vers la Vigie.', { airborne: true }),
+  chest('k_ballon_sud', 'dore', 'ciel', [-17, 82.0, -44], 0.3, 'Le ballon du Sud', 'Du haut du Beffroi, vole vers les Jardins.', { airborne: true }),
+  chest('k_ballon_retour', 'dore', 'ciel', [15.5, 90.2, 48.8], 0.3, 'Le ballon du retour', 'Monte dans le vent du Mage, puis rentre à la Place.', { airborne: true }),
+];
+
+/** `n` coins evenly spaced from `a` to `b` (both included). */
+const trail = (id: string, a: Vec3, b: Vec3, n: number): LooseCoin[] =>
+  Array.from({ length: n }, (_, i) => {
+    const t = n > 1 ? i / (n - 1) : 0;
+    return { id: `${id}_${i + 1}`, trail: id, position: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] as const };
+  });
+
+const looseCoins: LooseCoin[] = [
+  // "Jump over the rope here": a string of coins hanging from rail height down to the needle under the bridge.
+  ...trail('t_pont', [44.8, 54.4, -11.6], [44.8, 44.4, -11.6], 6),
+  // The glide line from the last stepping stone to the top of the cherry tree.
+  ...trail('t_pierres', [-22.5, 53.4, -53.8], [-32.3, 50.6, -61.9], 5),
+  // From the Mage's updraft into the bowl of the broken tower.
+  ...trail('t_mage', [20.9, 54.6, 69.0], [20.1, 51.0, 76.8], 5),
+];
+
+// The stage: polar (129°, 10.6 m) on the market island, facing the maypole (see city/islands.ts dressMarket).
+const market = byId('market');
+const STAGE_X = market.x + Math.cos((129 * Math.PI) / 180) * 10.6, STAGE_Z = market.z + Math.sin((129 * Math.PI) / 180) * 10.6;
+const STAGE_YAW = Math.atan2(market.x - STAGE_X, market.z - STAGE_Z);
+/**
+ * Point in the stage's frame: `f` metres in front of the stage centre (toward the square), `r` metres to the RIGHT
+ * of someone standing on the square and facing the stage, `up` metres above the grass.
+ */
+const stagePoint = (f: number, r: number, up: number): Vec3 =>
+  [STAGE_X + Math.sin(STAGE_YAW) * f + Math.cos(STAGE_YAW) * r, market.topY + up, STAGE_Z + Math.cos(STAGE_YAW) * f - Math.sin(STAGE_YAW) * r];
+
+const shop: Shop = {
+  island: 'market',
+  name: 'Chez Chouette',
+  merchantName: 'Madame Chouette',
+  stage: { position: [STAGE_X, market.topY + 0.76, STAGE_Z], yaw: STAGE_YAW },
+  // Front corner of the deck on the bridge side: the first thing seen when arriving, and in the shop screen she sits
+  // between the hero (left third of the picture) and the panel (right 46 %).
+  merchant: { position: stagePoint(1.0, 1.3, 0.76), yaw: STAGE_YAW },
+  rug: { position: stagePoint(3.7, 0, 0), radius: 2.4, leaveRadius: 3.4 },
+  fitting: { position: stagePoint(3.7, 0, 0), yaw: STAGE_YAW },
+  // Between the rug and the maypole (9.5 m in front of the stage is the limit: the pole stands at 10.6 m).
+  camera: {
+    position: stagePoint(9.3, 1.4, 2.4), target: stagePoint(3.7, 2.2, 1.5),
+    portrait: { position: stagePoint(9.6, 0.3, 3.2), target: stagePoint(3.7, 0, -1.0) },
+  },
+  clearRadius: 4.5,
+  fireworks: [market.x, market.topY + 30, market.z],
+};
+
 export const LEVEL: LevelData = {
   cloudY: 0,
   killY: 14,
   // Facing the plaza and the belfry.
   spawn: { position: [6, 60, 14], yaw: Math.atan2(-14, -22) },
   islands, bridges, updrafts, crystals, tower,
+  chests, looseCoins, perches, shop,
+  finalePrize: 50,
 };
 
 export const islandById = byId;
