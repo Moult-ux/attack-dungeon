@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import type { GameContext } from './types';
+import type { GameContext, HeroKey } from './types';
 
 /**
  * window.__game — hooks for automated screenshots and tests (tools/shot.mjs). Not used by gameplay code.
@@ -18,6 +18,12 @@ export function installDebug(ctx: GameContext) {
     /** Skip the title screen. */
     start() { ctx.game.start(); },
     teleport(x: number, y: number, z: number, yaw?: number) { ctx.player.teleport(new THREE.Vector3(x, y, z), yaw); },
+    /** Key of the hero model on screen ('mage' | 'fidele' | 'aventurier' | 'mini'). */
+    hero() { return ctx.player.hero; },
+    /** Catalogue: `[{ key, name, description }]`. */
+    heroes() { return ctx.player.heroes; },
+    /** Swap the hero model at runtime; resolves once the new one is drawn-ready (see PlayerState.setHero). */
+    setHero(key: HeroKey) { return ctx.player.setHero(key); },
     /** Jump the sky mood instantly (0 day .. 1 dusk). */
     setTimeOfDay(t: number) { ctx.env.timeOfDayTarget = t; ctx.env.timeOfDay = t; },
     /** Fixed camera for screenshots. Call with no args to release. */
@@ -39,6 +45,7 @@ export function installDebug(ctx: GameContext) {
         drawCalls: drawn.drawCalls, triangles: drawn.triangles,
         geometries: i.memory?.geometries, textures: i.memory?.textures,
         collected: ctx.game.collected.size, total: ctx.game.total,
+        hero: ctx.player.hero,
         player: { p: ctx.player.position.toArray().map((v) => +v.toFixed(2)), grounded: ctx.player.grounded, gliding: ctx.player.gliding, island: ctx.player.lastIsland },
       };
     },

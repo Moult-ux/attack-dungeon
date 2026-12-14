@@ -37,6 +37,7 @@ async function boot() {
       position: new THREE.Vector3(...LEVEL.spawn.position), velocity: new THREE.Vector3(), yaw: LEVEL.spawn.yaw,
       grounded: false, gliding: false, inUpdraft: false, lastIsland: 'citadel', object: null, controllable: false,
       teleport() {}, respawn() {},
+      hero: 'mage', heroes: [], setHero: async () => {},
     },
     env: { timeOfDay: 0, timeOfDayTarget: 0, sunDirection: new THREE.Vector3(0.5, 0.8, 0.3).normalize(), wind: { x: 1, z: 0, strength: 0.5 } },
     game: { phase: 'loading', collected: new Set(), total: LEVEL.crystals.length, runTime: 0, start() {} },

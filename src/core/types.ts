@@ -53,6 +53,18 @@ export interface CollisionWorld {
 }
 
 // ---------------------------------------------------------------- player
+/** The playable hero models. One directory per key under `src/player/heroes/` (see `heroes/types.ts`). */
+export type HeroKey = 'mage' | 'fidele' | 'aventurier' | 'mini';
+
+/** What a hero picker needs to show. Text is French (user-facing). */
+export interface HeroInfo {
+  key: HeroKey;
+  /** Display name, e.g. « Le Mage ». */
+  name: string;
+  /** One line. */
+  description: string;
+}
+
 export interface PlayerState {
   /** Feet position (world). */
   position: THREE.Vector3;
@@ -73,6 +85,17 @@ export interface PlayerState {
   respawn(): void;
   /** When false the controller ignores input (title screen, win screen). */
   controllable: boolean;
+  /** Key of the hero model currently on screen. */
+  hero: HeroKey;
+  /** Every playable hero, in display order. */
+  heroes: readonly HeroInfo[];
+  /**
+   * Swap the hero model at any time (title, mid-run, mid-glide): position, velocity and state are kept.
+   * The new model is lazy-loaded; the promise resolves once it is on screen (the old one stays visible until then)
+   * and rejects when the key is unknown or the model fails to load (the current hero then stays).
+   * The choice is remembered (localStorage, best effort). Emits `player:hero`.
+   */
+  setHero(key: HeroKey): Promise<void>;
 }
 
 // ---------------------------------------------------------------- environment
@@ -114,6 +137,8 @@ export interface GameEvents {
   'player:updraft': { id: string };
   'player:fall': {};
   'player:respawn': { island: string };
+  /** The hero model changed (not emitted for the first one: read `ctx.player.hero`). */
+  'player:hero': { key: HeroKey; previous: HeroKey };
   'quality:changed': { tier: QualityTier };
 }
 

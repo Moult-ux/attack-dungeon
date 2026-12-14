@@ -4,6 +4,10 @@
  *
  *   node tools/build-hero.mjs [--src <dir with the raw .glb>] [--name Mage] [--out <file>] [--all-clips]
  *
+ * `hero.glb` is the Mage (src/player/heroes/mage) and the skeleton + clips other heroes may reuse
+ * (src/player/heroes/shared/adventurer-rig.ts). Another hero that wants another KayKit body builds its own file:
+ *   node tools/build-hero.mjs --name Rogue --out public/assets/characters/<key>.glb
+ *
  * What it does (no compression extensions: the game ships no WASM decoders):
  *   - drops weapons / shields and every other attachment not listed in KEEP_ATTACHMENTS,
  *   - merges the six skinned body parts and the kept rigid attachments (hood, cape…) into ONE skinned

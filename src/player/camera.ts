@@ -30,6 +30,8 @@ export class CameraRig {
   pitch = PITCH_DEFAULT;
   /** Current arm length after collision. */
   distance = DIST;
+  /** Height above the feet the arm pivots around: the hero's `metrics.cameraHeight` (set by the player module). */
+  pivotHeight = 1.55;
 
   private readonly pivot = new THREE.Vector3();
   private readonly pos = new THREE.Vector3();
@@ -71,7 +73,7 @@ export class CameraRig {
   snapBehind(ctrl: PlayerController): void {
     this.yaw = wrapAngle(ctrl.yaw + Math.PI);
     this.pitch = PITCH_DEFAULT;
-    this.pivot.copy(ctrl.renderPos); this.pivot.y += 1.55;
+    this.pivot.copy(ctrl.renderPos); this.pivot.y += this.pivotHeight;
     this.distance = DIST;
     this.lookIdle = 10;
   }
@@ -192,7 +194,7 @@ export class CameraRig {
     }
 
     // ---- pivot: follows the head, a little late (sense of speed), vertically lazier during jumps
-    const targetY = p.y + 1.55 + this.glideK * 0.35;
+    const targetY = p.y + this.pivotHeight + this.glideK * 0.35;
     if (!ctrl.dead) {
       const kh = 1 - Math.exp(-(gliding ? 9 : 14) * dt);
       this.pivot.x += (p.x - this.pivot.x) * kh;

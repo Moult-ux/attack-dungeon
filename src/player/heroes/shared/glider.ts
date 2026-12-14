@@ -4,6 +4,9 @@
  * The cloth flutters in the vertex shader (TSL); opening is a springy pop, closing a quick fold.
  *
  * Local frame = the character's: +Z forward, +X left, Y up, origin at the feet.
+ *
+ * Shared by every hero (import it from here, it does not pull any hero in). A hero mounts `group` under the object
+ * that banks with the wing and tells it where its hands are with `setGrips()`; `shared/rig.ts` does both.
  */
 import * as THREE from 'three/webgpu';
 import { attribute, float, positionLocal, sin, time, uniform, vec3, vertexColor } from 'three/tsl';
@@ -57,7 +60,14 @@ export interface Glider {
   /** While true the folded wing is still drawn (collapsed to a point) so its GPU resources exist before first use. */
   prewarm: boolean;
   update(dt: number, airspeed: number): void;
+  /** Fold instantly (teleport, studio reset). */
+  snapClosed(): void;
+  /** Frees the geometry and the material. */
+  dispose(): void;
 }
+
+/** Height of the canopy crest above the feet (unscaled), for framing. */
+export const GLIDER_TOP = 2.8;
 
 export function createGlider(): Glider {
   const pos: number[] = [], col: number[] = [], flut: number[] = [], nor: number[] = [];
@@ -207,6 +217,8 @@ export function createGlider(): Glider {
     },
     open() { target = 1; group.visible = true; if (amount < 0.05) { amount = 0.05; vel = 9; } },
     close() { target = 0; },
+    snapClosed() { target = 0; amount = 0; vel = 0; group.visible = false; },
+    dispose() { group.removeFromParent(); geometry.dispose(); material.dispose(); },
     update(dt, airspeed) {
       if (target === 0 && amount === 0) {
         group.visible = this.prewarm;

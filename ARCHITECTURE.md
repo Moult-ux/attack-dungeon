@@ -25,7 +25,8 @@ midday toward a golden dusk; the last one triggers a finale. Main inspiration: F
 | `src/render/` | render | renderer, post-processing, adaptive resolution |
 | `src/world/` | world | sky, sun, fog, cloud sea, islands, grass, waterfalls, bridges |
 | `src/city/`, `tools/build-assets.mjs`, `public/assets/kit*` | city | buildings, belfry, windmill, props, lanterns, airships |
-| `src/player/`, `src/physics/`, `public/assets/characters/` | player | collision world, character, controller, glider, camera |
+| `src/player/`, `src/physics/`, `public/assets/characters/` | player | collision world, controller, camera, effects, studio, hero contract + shared hero helpers |
+| `src/player/heroes/<key>/` (`mage`, `fidele`, `aventurier`, `mini`) | one author per hero | the visual character: model, materials, animation (see "Heroes") |
 | `src/input/`, `src/ui/` | interface | keyboard/mouse/gamepad/touch, HUD, title & win screens |
 | `src/game/`, `src/audio/` | gameplay | crystals, updrafts (visuals), progression, finale, synthesised audio |
 
@@ -43,6 +44,31 @@ or under a rock) therefore runs in `start()`, not in `init()`.
 **Pause is real**: while `isGamePaused()` (exported by `src/ui`) is true the loop skips `game`, `player`, `world`
 and `city` and freezes `ctx.elapsed`; only `input`, `ui`, `audio` and the renderer keep running. A module that must
 animate during the pause menu has to be left out of the `simulated` set in `main.ts`.
+
+## Heroes (pluggable character models)
+The character on screen is a **`HeroModel`** (`src/player/heroes/types.ts`, the hero contract — read its header):
+only the *view*. Physics (capsule 1.75 m × Ø 0.76 m, speeds), camera, dust / trails / blob shadow and input are the
+same for every hero. Each frame the player module turns the controller state into a `HeroFrame` (dt, position, yaw,
+velocity, speed, grounded, airTime, gliding, inUpdraft, turnRate, one-shots jumped / landed / gliderOpened / warped,
+cheering, timeOfDay) and calls `hero.update(frame)`; the effects then ask `hero.getAnchor('wingTipL' | 'footL' | …)`.
+- Layout: `heroes/index.ts` = registry (`HEROES`, lazy `import()` per hero → one chunk each); `heroes/<key>/meta.ts`
+  (key, French name, one-line French description — always loaded) and `heroes/<key>/index.ts`
+  (`export async function createHero(ctx): Promise<HeroModel>` — lazy). `fidele`, `aventurier` and `mini` are stubs
+  re-exporting the Mage until their authors replace their directory. Keys are the `HeroKey` union in `core/types.ts`.
+- `heroes/shared/` is importable by any hero without pulling the Mage in: `glider.ts` (the procedural wing),
+  `rig.ts` (`HeroRig`: placement, lean & bank, squash & stretch, step smoothing, glider mount, anchors),
+  `clips.ts` (`ClipMachine`, the state machine for glTF clips named as tools/build-hero.mjs names them, and
+  `buildGlideClip`), `adventurer-rig.ts` (`loadAdventurerRig`: the KayKit skeleton + clips of `hero.glb`, with or
+  without the Mage's mesh — parent your own parts to its bones), `materials.ts` (`createRimLight`,
+  `createHeroMaterial`), `dispose.ts`.
+- Choice: `?hero=<key>` → else `localStorage['cite-perchee:heros']` → else `mage`. A hero that fails to load at boot
+  logs an error and falls back to the Mage.
+- Runtime swap: `ctx.player.setHero(key)` (also `__game.setHero(key)`, both return a promise) loads the new model,
+  installs it in the same frame the old one is removed and disposed, keeps position / velocity / gliding, remembers
+  the choice and emits `player:hero { key, previous }`. `ctx.player.hero` / `ctx.player.heroes` (catalogue for a picker).
+- **Studio** (`src/player/studio.ts`, `__player.studio`): debug stage that hides the world, shows the hero alone on a
+  neutral backdrop under the real sun / sky light / shadows / post-processing, and forces poses with synthetic
+  `HeroFrame`s. `tools/hero-sheet.mjs` photographs it into a character sheet (see Tools).
 
 ## Conventions
 - Units: metres, Y up. Character ≈ 1.8 m. `yaw`: `object.rotation.y = yaw`, forward = (sin yaw, 0, cos yaw).
@@ -94,8 +120,9 @@ low 80 draw calls / 278 k triangles, medium 84 / 391 k, high 84 / 452 k; `dist/`
   starts its own server, loads the game in headless Chromium, runs optional JS and saves screenshots. Read the header of
   the file for all options. Then **look at the PNG** (Read tool). Debug hooks: `__game.start()`, `.teleport(x,y,z,yaw)`,
   `.setTimeOfDay(t)`, `.cam(px,py,pz,tx,ty,tz)` (no argument = back to the chase camera), `.info()`, `.breakdown()`,
-  `.frame` (frames rendered), `.frozen = true` (stops the loop), `.ctx`; also `__player.state()` and
-  `__gameplay.collectAll()` / `.collect(id)`.
+  `.frame` (frames rendered), `.frozen = true` (stops the loop), `.ctx`, `.hero()` / `.heroes()` / `.setHero(key)`
+  (promise); also `__player.state()`, `__player.hero` (the `HeroModel`), `__player.studio`, `__player.autopilot` and
+  `__gameplay.collectAll()` / `.collect(id)`. `--params "hero=<key>"` starts with that hero.
   The tool always adds `?sync=1`: the loop then waits for the GPU to finish each frame before starting the next
   (WebGPU `queue.onSubmittedWorkDone`, WebGL `readPixels`). Without it the software GPU falls ~30 s behind the page and
   every screenshot or timing is stale. Game time is clamped to 1/20 s per frame, so scenarios wait in **frames**
@@ -106,8 +133,16 @@ low 80 draw calls / 278 k triangles, medium 84 / 391 k, high 84 / 452 k; `dist/`
   `tour` (fixed cameras × times of day), `moments` (what the player sees from each island), `play` (keyboard bot:
   spawn → tower updraft → belfry → glide to another island → fall → respawn), `routes` (bridges, stepping stones,
   updraft returns on foot), `collect` (crystal/updraft sanity checks, 12 crystals → finale → win card), `touch`
-  (CDP multi-touch: joystick, jump, look drag, pause), `pause`, `budget`, `hitch`. `bot.mjs` is the shared in-page
-  keyboard bot. Run them after any change to level data, colliders or the controller.
+  (CDP multi-touch: joystick, jump, look drag, pause), `pause`, `budget`, `hitch`, `hero` (in-game pictures of the
+  hero given by `hero=<key>`: chase camera at spawn, face close-up, running, jumping, gliding, optional `tod=0,1`),
+  `hero-swap` (runtime swaps on the ground / running / mid-glide / concurrent / through the studio: state kept, one
+  hero in the scene, no GPU leak). `bot.mjs` is the shared in-page keyboard bot. Run them after any change to level
+  data, colliders or the controller.
+- `node tools/hero-sheet.mjs --hero <key> --out shots/<dir>/<name>.png [--backend webgl|webgpu] [--tod 0|0.7|1]`
+  renders the character sheet of a hero in the studio: turnaround in the idle pose (face, ¾ face, profile, ¾ back,
+  back) and a row of poses (running mid-stride, jumping, falling, gliding with the wing open, cheering), labelled,
+  each row at one scale; the ten cells are also saved in `<name>.cells/`. Real in-game shading; only the vignette is
+  off. `--time "run=0.7"` changes how long a pose is simulated before the picture (or set `HeroModel.sheet`).
   A phone will use WebGPU when available and WebGL2 otherwise: **both backends must render correctly**.
 - Assets (CC0, by Kay Lousberg): raw packs in `/home/user/cite-perchee/assets-src/` (not in git, read-only).
   `medieval-hexagon/Assets/gltf/**` (buildings in 4 colours + neutral, nature, props; miniature scale, one shared

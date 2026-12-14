@@ -9,7 +9,7 @@ import { attribute, float, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import type { GameContext, RayHit } from '../core/types';
 import { type BvhCollisionWorld, createRayHit } from '../physics';
 import type { PlayerController } from './controller';
-import type { Character } from './character';
+import type { HeroModel } from './heroes/types';
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -70,6 +70,9 @@ export class PlayerEffects {
    * during the very first frames instead of mid-game (no hitch the first time dust or trails appear).
    */
   prewarm = true;
+
+  /** Hide everything at once (studio mode); the next update() shows what is needed again. */
+  hide(): void { this.blob.visible = false; this.puffMesh.visible = false; this.trailMesh.visible = false; }
 
   constructor(ctx: GameContext, private world: BvhCollisionWorld) {
     // ---- blob shadow (blue-violet like every shadow in this world, never black)
@@ -154,7 +157,7 @@ export class PlayerEffects {
     }
   }
 
-  update(dt: number, ctx: GameContext, ctrl: PlayerController, character: Character): void {
+  update(dt: number, ctx: GameContext, ctrl: PlayerController, hero: HeroModel): void {
     const p = ctrl.renderPos;
     const density = ctx.quality.density;
     const warped = ctrl.warpCount !== this.warp;
@@ -186,7 +189,11 @@ export class PlayerEffects {
       this.runDust -= dt;
       if (this.runDust <= 0) {
         this.runDust = 0.16 + Math.random() * 0.08;
-        this.spawnPuff(p.x + (Math.random() - 0.5) * 0.3, p.y + 0.09, p.z + (Math.random() - 0.5) * 0.3, -ctrl.vel.x * 0.1, 0.35 + Math.random() * 0.3, -ctrl.vel.z * 0.1, 0.1 + Math.random() * 0.04, 0.36);
+        // Born under the foot that is on the ground (the lower one), kept within the footprint of the capsule.
+        hero.getAnchor('footL', this.tmp); hero.getAnchor('footR', this.tmp2);
+        const foot = this.tmp.y <= this.tmp2.y ? this.tmp : this.tmp2;
+        const fx = THREE.MathUtils.clamp(foot.x - p.x, -0.3, 0.3), fz = THREE.MathUtils.clamp(foot.z - p.z, -0.3, 0.3);
+        this.spawnPuff(p.x + fx + (Math.random() - 0.5) * 0.12, p.y + 0.09, p.z + fz + (Math.random() - 0.5) * 0.12, -ctrl.vel.x * 0.1, 0.35 + Math.random() * 0.3, -ctrl.vel.z * 0.1, 0.1 + Math.random() * 0.04, 0.36);
       }
     } else this.runDust = 0;
     // Billboards face whichever camera will actually render this frame (the debug override is applied later by main.ts).
@@ -218,7 +225,7 @@ export class PlayerEffects {
     (this.puffColor.value as THREE.Color).setRGB(1 - 0.22 * tod, 0.97 - 0.33 * tod, 0.9 - 0.3 * tod);
 
     // ---------------------------------------------------------------- wing-tip trails
-    const flying = ctrl.gliding && !ctrl.inUpdraft && speed > 7 && character.glider.amount > 0.8;
+    const flying = ctrl.gliding && !ctrl.inUpdraft && speed > 7 && hero.gliderAmount > 0.8;
     this.trailK += ((flying ? 1 : 0) - this.trailK) * (1 - Math.exp(-(flying ? 3 : 5) * dt));
     if (warped) this.trailK = 0;
     const showTrails = this.trailK > 0.02;
@@ -226,7 +233,7 @@ export class PlayerEffects {
       const arr = this.trailPos.array as Float32Array;
       for (let t = 0; t < 2; t++) {
         const trail = this.trails[t];
-        character.getWingTip(t === 0, this.tmp);
+        hero.getAnchor(t === 0 ? 'wingTipL' : 'wingTipR', this.tmp);
         if (!this.trailMesh.visible || warped) trail.reset(this.tmp);
         trail.push(this.tmp);
         for (let i = 0; i < TRAIL_POINTS; i++) {
