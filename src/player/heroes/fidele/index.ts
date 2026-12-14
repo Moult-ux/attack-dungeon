@@ -15,14 +15,14 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, float, max, mix, modelWorldMatrix, normalLocal, positionLocal,
-  screenSize, texture, uniform, uv, vec3, vec4, vertexColor,
+  attribute, cameraPosition, cameraProjectionMatrix, float, max, min, mix, modelWorldMatrix, normalLocal, positionLocal,
+  screenSize, smoothstep, texture, uniform, uv, vec3, vec4, vertexColor,
 } from 'three/tsl';
 import type { GameContext } from '../../../core/types';
 import type { HeroAnchor, HeroFrame, HeroMetrics, HeroModel } from '../types';
 import { createRimLight } from '../shared/materials';
 import { HeroRig } from '../shared/rig';
-import { Animator, POINT_FIRST } from './anim';
+import { Animator } from './anim';
 import { BONE, BONE_COUNT, BONE_DEFS, J, buildBody } from './body';
 import { FACE_SHIFT, PALETTE, createAtlas } from './face';
 
@@ -30,11 +30,21 @@ import { FACE_SHIFT, PALETTE, createAtlas } from './face';
 const INK_WIDTH = 0.0105;
 const INK_MIN_PX = 1.25;
 
+/**
+ * Albedo correction of the GREY parts (hair, bandana, socks) along the day, so they stay the drawing's charcoal: a
+ * neutral grey otherwise turns lavender under the midday sky and brown under the golden-hour and dusk sun. Only half
+ * of the shift is compensated, so he still sits in the scene's light. [timeOfDay, r, g, b]
+ */
+const GREY_KEEP: readonly (readonly [number, number, number, number])[] = [
+  [0, 1.04, 1.0, 0.95], [0.35, 1.0, 1.0, 1.0], [0.7, 0.86, 0.95, 1.14], [1, 0.84, 0.94, 1.17],
+];
+
 class Fidele implements HeroModel {
   readonly root: THREE.Object3D;
   readonly metrics: HeroMetrics = { height: 1.85, cameraHeight: 1.5, radius: 0.42 };
-  /** The turnaround of the sheet catches the pointing flourish; `run` lands on the widest stride. */
-  readonly sheet = { idle: POINT_FIRST + 1.4 - 0.5, run: 0.74, cheer: 1.44 };
+  /** The turnaround of the sheet shows the resting idle (the pointing flourish starts at POINT_FIRST); `run` lands on
+   *  the widest stride. */
+  readonly sheet = { idle: 3.2, run: 0.74, cheer: 1.44 };
 
   private readonly rig: HeroRig;
   private readonly rim = createRimLight();
@@ -47,6 +57,7 @@ class Fidele implements HeroModel {
   private readonly bodyMaterial: THREE.MeshStandardNodeMaterial;
   private readonly inkMaterial: THREE.MeshBasicNodeMaterial;
   private readonly faceShift = uniform(new THREE.Vector2(0, 0));
+  private readonly greyKeep = uniform(new THREE.Color(1, 1, 1));
 
   constructor(private readonly ctx: GameContext) {
     // ---------------------------------------------------------------- geometry (one buffer set, two views)
@@ -88,7 +99,10 @@ class Fidele implements HeroModel {
     const fx = attribute('fx', 'vec2');
     const tint = vertexColor(0).rgb;
     const map = texture(this.atlas, uv().add(this.faceShift.mul(fx.y)));
-    const base = tint.mul(mix(vec3(1, 1, 1), map.rgb, fx.x));
+    // low-saturation vertex colours (and no texture) = the grey parts, which get the time-of-day correction
+    const sat = max(tint.r, tint.g, tint.b).sub(min(tint.r, tint.g, tint.b));
+    const grey = float(1).sub(smoothstep(0.03, 0.1, sat)).mul(float(1).sub(fx.x));
+    const base = tint.mul(mix(vec3(1, 1, 1), map.rgb, fx.x)).mul(mix(vec3(1, 1, 1), this.greyKeep, grey));
     const body = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
     body.colorNode = base;
     // The face glows a touch on its own: the eyes stay bright when he stands with his back to the sun.
@@ -157,6 +171,14 @@ class Fidele implements HeroModel {
     if (this.anim.kick !== 0) this.rig.kick(this.anim.kick);
     this.rig.update(f);
     this.rim.update(f.timeOfDay);
+    const tod = THREE.MathUtils.clamp(f.timeOfDay, 0, 1), keep = this.greyKeep.value as THREE.Color;
+    for (let i = 1; i < GREY_KEEP.length; i++) {
+      const a = GREY_KEEP[i - 1], b = GREY_KEEP[i];
+      if (tod > b[0] && i < GREY_KEEP.length - 1) continue;
+      const k = THREE.MathUtils.smoothstep(tod, a[0], b[0]);
+      keep.setRGB(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k);
+      break;
+    }
     const shift = FACE_SHIFT[this.anim.face];
     (this.faceShift.value as THREE.Vector2).set(shift[0], shift[1]);
   }

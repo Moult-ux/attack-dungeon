@@ -50,7 +50,7 @@ const STATES = ['idle', 'move', 'air', 'land', 'glide', 'cheer', 'slide'] as con
 type State = typeof STATES[number];
 
 /** Seconds standing still before the first pointing flourish, its length, and the time between two of them. */
-export const POINT_FIRST = 5.2, POINT_LENGTH = 2.7, POINT_EVERY = 12;
+export const POINT_FIRST = 5.2, POINT_LENGTH = 2.1, POINT_EVERY = 12;
 
 export class Animator {
   /** Expression to show this frame. */
@@ -118,7 +118,11 @@ export class Animator {
       p[FINGER] = smoothstep(pw, 0.35, 0.9);
       p[ARM_R + A_AB] += 0.07 * pw; p[ARM_R + A_EL] += 0.12 * pw; p[ARM_R + A_SW] -= 0.03 * pw;
       p[SP_RZ] += -0.025 * pw; p[SP_RX] += -0.03 * pw; p[SP_RY] += 0.05 * pw;
-      p[HD_RZ] += 0.03 * pw; p[HD_RX] += -0.03 * pw;
+      // he glances where he points, then turns back to us with a little nod: « par là ! »
+      const glance = smoothstep(pt, 0.05, 0.3) * (1 - smoothstep(pt, 0.75, 1.15));
+      const nod = Math.sin(Math.PI * clamp((pt - 1.0) / 0.4, 0, 1));
+      p[HD_RY] += 0.32 * glance * pw;
+      p[HD_RZ] += 0.03 * pw; p[HD_RX] += (-0.03 + 0.07 * nod) * pw;
       p[HIP_X] += -0.008 * pw;
     }
   }
@@ -191,7 +195,7 @@ export class Animator {
     leg(p, LEG_R, (updraft ? 0.2 : 0.12) + 0.1 * k * Math.sin(a + Math.PI), 0.82 + 0.16 * k * Math.sin(a + 0.9 + Math.PI), 0.55, 0.05);
   }
 
-  /** One hop of joy per period: crouch, leap with both fists thrown up (the index pointing at the sky), land. */
+  /** One hop of joy per period: crouch, leap with both fists thrown up, land. */
   private cheer(p: Pose, t: number): void {
     p.fill(0);
     const T = 0.95, n = Math.floor(t / T), u = t / T - n, sgn = n % 2 === 0 ? 1 : -1;
@@ -207,9 +211,9 @@ export class Animator {
     } else { p[LEG_L + L_SPLAY] = p[LEG_R + L_SPLAY] = 0.07; p[LEG_L + L_TURN] = p[LEG_R + L_TURN] = 0.18; }
     const up = smoothstep(u, 0.1, 0.3) * (1 - smoothstep(u, 0.74, 0.98));
     const pump = 0.12 * Math.sin(t * 17) * up;
-    arm(p, ARM_L, 0.2, lerp(0.45, 2.7, up) + pump, lerp(1.7, 0.18, up), 0, 0.12 * up, (Math.PI / 2) * up);
-    arm(p, ARM_R, 0.2, lerp(0.45, 2.55, up) - pump, lerp(1.7, 0.3, up), 0, 0.12 * up);
-    p[FINGER] = up;
+    // two fists punched at the sky (no lone raised finger: seen from the front it reads as a rude gesture)
+    arm(p, ARM_L, 0.2, lerp(0.45, 2.62, up) + pump, lerp(1.7, 0.3, up), 0, 0.12 * up);
+    arm(p, ARM_R, 0.2, lerp(0.45, 2.62, up) - pump, lerp(1.7, 0.3, up), 0, 0.12 * up);
     p[SP_RX] = 0.3 * c - 0.12 * up; p[SP_RY] = 0.16 * sgn * up; p[SP_RZ] = 0.05 * sgn * up;
     p[HD_RX] = -0.2 * up + 0.1 * c; p[HD_RZ] = 0.1 * sgn * up; p[HD_RY] = -0.1 * sgn * up;
     this.cheerU = u;

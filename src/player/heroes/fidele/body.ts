@@ -47,7 +47,7 @@ const col = (hex: string | number, k = 1) => new THREE.Color(hex).multiplyScalar
 const C = {
   skin: col(PALETTE.skin), skinShade: col(PALETTE.skinShade),
   ink: col(PALETTE.ink),
-  hair: col('#716e70'), hairLight: col('#9c999b'), hairDark: col('#5b5859'),
+  hair: col('#615f60'), hairLight: col('#8a8788'), hairDark: col('#4b494a'),
   cloth: col('#8b898c'), clothLight: col('#b0aeb1'), clothMid: col('#9a989b'), clothDark: col('#7a787b'), clothDeep: col('#6b696c'),
   shirt: col(PALETTE.shirt), shirtDark: col('#3f9fd0'), shirtInside: col('#2f7fae'),
   trousers: col(PALETTE.trousers), trousersInside: col('#4f9a10'), pelvis: col('#7fd41a'),
@@ -59,6 +59,7 @@ const C = {
 const smooth = THREE.MathUtils.smoothstep;
 const lerp = THREE.MathUtils.lerp;
 const WHITE = new THREE.Color(1, 1, 1);
+const _root = new THREE.Color(), _tip = new THREE.Color();
 
 export function buildBody(): BuiltGeometry {
   const b = new MeshBuilder();
@@ -174,10 +175,24 @@ export function buildBody(): BuiltGeometry {
   b.end(50);
   b.uvFn = null; b.tint = null; b.texMix = 0; b.faceFlag = 0;
 
+  // ================================================================ ears: small, tucked between the hair and the bandana
+  b.begin(); b.setBone(BONE.head); b.setColor(C.skin);
+  for (const s of [1, -1]) b.loft(boxRings(1.405, 1.468, 0.016, 0.03, 0.014, 0.014, 0.014, 2, s * 0.206, -0.03), { seg: 2 });
+  b.end(50);
+  b.begin(); b.setColor(C.skinShade); b.outline = 0;
+  for (const s of [1, -1]) b.loft(boxRings(1.418, 1.455, 0.004, 0.016, 0.004, 0.0, 0.0, 1, s * 0.221, -0.03), { seg: 1 });
+  b.end(50);
+  b.outline = 1;
+
   // ================================================================ hair: a thick cap with a V-shaped hairline…
-  const hairline = (x: number) => 1.622 + 0.036 * Math.min(1, Math.abs(x) / 0.2);
+  // the hairline of the drawing: a point of hair dipping between the brows, rising over them, and coming down
+  // again over the temples so the top corners of the face are framed by hair
+  const hairline = (x: number) => {
+    const a = Math.abs(x);
+    return 1.605 + 0.055 * Math.pow(Math.min(1, a / 0.12), 0.7) - 0.045 * smooth(a, 0.135, 0.2);
+  };
   const capEdge = (x: number, z: number) => {
-    const side = lerp(1.395, 1.515, THREE.MathUtils.clamp((z + 0.12) / 0.24, 0, 1));
+    const side = lerp(1.44, 1.53, THREE.MathUtils.clamp((z + 0.12) / 0.24, 0, 1));
     return lerp(side, hairline(x), smooth(z, 0.105, 0.175));
   };
   b.begin(); b.setBone(BONE.head);
@@ -198,7 +213,7 @@ export function buildBody(): BuiltGeometry {
       const a = (k / 3) * Math.PI / 2, inset = rt * 1.5 * (1 - Math.cos(a));
       rings.push({ y: yTop - rt * (1 - Math.sin(a)), hw: hw + 0.02 - inset, hd: hd + 0.016 - inset, r: Math.max(r + 0.02 - inset * 0.5, 0.02), cz: cz - 0.006, color: C.hair });
     }
-    b.loft(rings, { seg: 3, subX: 4, subZ: 3, capBottom: false });
+    b.loft(rings, { seg: 3, subX: 6, subZ: 3, capBottom: false });
   }
   b.warp = null;
   b.end(50);
@@ -213,12 +228,14 @@ export function buildBody(): BuiltGeometry {
     if (wdir.lengthSq() < 1e-6) wdir.set(1, 0, 0);
     wdir.addScaledVector(axis, -wdir.dot(axis)).normalize();
     const tdir = new THREE.Vector3().crossVectors(axis, wdir).normalize();
-    b.setColor(color);
+    // dark at the root, catching the light at the tip: the crown reads as separate spikes, not as one dark mass
+    const root = _root.copy(color).multiplyScalar(0.7), tipC = _tip.copy(color).multiplyScalar(1.32);
+    b.setColor(root);
     const p = [
       base.clone().addScaledVector(wdir, wide / 2), base.clone().addScaledVector(tdir, thick / 2),
       base.clone().addScaledVector(wdir, -wide / 2), base.clone().addScaledVector(tdir, -thick / 2),
     ].map((q) => b.v(q.x, q.y, q.z));
-    const t = b.v(tip.x, tip.y, tip.z);
+    const t = b.v(tip.x, tip.y, tip.z, tipC);
     for (let k = 0; k < 4; k++) b.tri(p[k], p[(k + 1) % 4], t);
   };
   b.begin(); b.setBone(BONE.head);
@@ -254,11 +271,14 @@ export function buildBody(): BuiltGeometry {
       const px = sx * 0.232, pz = cz * 0.212 - 0.002;
       spike(px * 0.84, 1.69, pz * 0.84, px * (1 + 0.3 * k), 1.69 - 0.19 * k, pz * (1 + 0.3 * k), 0.17, 0.1, tones[(i + 1) % 5]);
     }
-    // the nape, under the knot of the bandana
-    const nape = [-0.125, -0.042, 0.045, 0.13];
-    for (let i = 0; i < 4; i++) {
-      const x = nape[i], k = [0.9, 1.1, 0.85, 1.05][i];
-      spike(x, 1.41, -0.165, x * 1.1, 1.41 - 0.085 * k, -0.2 - 0.012 * k, 0.115, 0.06, i % 2 ? C.hairDark : C.hair, 1, 0, 0);
+    // a lower row of shorter locks between them over the back and the sides: the view the player sees most is
+    // layered jagged hair with light tips, not a flat dark wall
+    const lowAt = [80, 114, 148, 180, 212, 246, 280];
+    const lowLen = [0.55, 0.8, 1.0, 0.9, 1.0, 0.8, 0.55];
+    for (let i = 0; i < 7; i++) {
+      const a = THREE.MathUtils.degToRad(lowAt[i]), sx = Math.sin(a), cz = Math.cos(a), k = lowLen[i];
+      const px = sx * 0.225, pz = cz * 0.205 - 0.002;
+      spike(px * 0.9, 1.6, pz * 0.9, px * (1.06 + 0.1 * k), 1.6 - 0.13 * k, pz * (1.06 + 0.1 * k), 0.14, 0.07, i % 2 ? C.hairLight : C.hair);
     }
   }
   b.end(12);
@@ -304,21 +324,29 @@ export function buildBody(): BuiltGeometry {
     b.end(0);
     b.outline = 1;
 
-    // knot behind the head
-    b.begin(); b.setColor(C.clothDark);
-    b.loft(boxRings(1.395, 1.455, 0.04, 0.028, 0.022, 0.02, 0.02, 2, 0, -0.218), { seg: 2 });
+    // knot behind the head: a fat knot with two little lobes, lighter than the hair so the back of the head reads
+    b.begin(); b.setColor(C.clothMid);
+    b.loft(boxRings(1.392, 1.46, 0.042, 0.03, 0.024, 0.022, 0.022, 2, 0, -0.222), { seg: 2 });
     b.end();
-    // two tails, each on its own bone (they stream behind him)
+    for (const s of [1, -1]) {
+      b.begin(); b.setColor(s > 0 ? C.clothLight : C.cloth);
+      b.setTransform(new THREE.Matrix4().makeTranslation(s * 0.026, 1.428, -0.218)
+        .multiply(new THREE.Matrix4().makeRotationZ(-s * 1.2)));
+      b.loft(boxRings(0.0, 0.058, 0.021, 0.017, 0.016, 0.012, 0.016, 2), { seg: 2 });
+      b.end(50);
+      b.setTransform(null);
+    }
+    // two tails, each on its own bone (they stream behind him), long enough to fall over the collar
     for (const s of [1, -1]) {
       b.begin(); b.setBone(s > 0 ? BONE.tailA : BONE.tailB); b.setColor(s > 0 ? C.clothLight : C.clothMid);
-      const len = s > 0 ? 0.17 : 0.135;
+      const len = s > 0 ? 0.24 : 0.2;
       b.setTransform(new THREE.Matrix4().makeTranslation(s * J.tail[0], J.tail[1], J.tail[2])
-        .multiply(new THREE.Matrix4().makeRotationZ(s * 0.42)));
+        .multiply(new THREE.Matrix4().makeRotationZ(s * 0.36)));
       b.loft([
-        { y: -len, hw: 0.005, hd: 0.003, r: 0.003 },
-        { y: -len * 0.72, hw: 0.04, hd: 0.007, r: 0.006 },
-        { y: -len * 0.3, hw: 0.03, hd: 0.008, r: 0.007 },
-        { y: 0.0, hw: 0.016, hd: 0.008, r: 0.007 },
+        { y: -len, hw: 0.006, hd: 0.004, r: 0.004 },
+        { y: -len * 0.8, hw: 0.044, hd: 0.009, r: 0.008 },
+        { y: -len * 0.35, hw: 0.036, hd: 0.01, r: 0.008 },
+        { y: 0.0, hw: 0.02, hd: 0.01, r: 0.008 },
       ], { seg: 1 });
       b.end(50);
       b.setTransform(null);

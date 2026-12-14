@@ -146,9 +146,9 @@ function drawEye(c: Ctx, side: number, state: FaceState): void {
   // eyebrow: short, thick, slightly arched, the inner end a touch lower (confident)
   const lift = state === 'happy' ? 0.006 : state === 'blink' ? -0.003 : 0;
   c.beginPath();
-  c.moveTo(ex - side * 0.052, BROW_Y - 0.004 + lift);
-  c.quadraticCurveTo(ex + side * 0.004, BROW_Y + 0.011 + lift, ex + side * 0.058, BROW_Y + 0.001 + lift);
-  c.strokeStyle = PALETTE.ink; c.lineWidth = 0.0145; c.stroke();
+  c.moveTo(ex - side * 0.05, BROW_Y - 0.007 + lift);
+  c.quadraticCurveTo(ex + side * 0.006, BROW_Y + 0.01 + lift, ex + side * 0.056, BROW_Y + 0.004 + lift);
+  c.strokeStyle = PALETTE.ink; c.lineWidth = 0.018; c.stroke();
 }
 
 function drawFace(c: Ctx, state: FaceState): void {
