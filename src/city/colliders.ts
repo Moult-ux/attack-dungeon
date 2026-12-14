@@ -68,6 +68,8 @@ export function clearZones(level: LevelData): ClearZone[] {
   for (const u of level.updrafts) z.push({ x: u.base[0], z: u.base[2], r: u.radius + 3, label: `updraft ${u.id}` });
   for (const i of level.islands) z.push({ x: i.respawn[0], z: i.respawn[2], r: 3, label: `respawn ${i.id}` });
   z.push({ x: level.spawn.position[0], z: level.spawn.position[2], r: 3, label: 'spawn' });
+  // the golden rug in front of « Chez Chouette » (the shop's own dais is registered without the check)
+  z.push({ x: level.shop.rug.position[0], z: level.shop.rug.position[2], r: 1.3, label: 'shop rug' });
   for (const b of level.bridges) { z.push({ x: b.from[0], z: b.from[2], r: 4, label: `bridge ${b.id} from` }); z.push({ x: b.to[0], z: b.to[2], r: 4, label: `bridge ${b.id} to` }); }
   return z;
 }
