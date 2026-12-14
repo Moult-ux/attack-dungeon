@@ -19,7 +19,7 @@ export function createGamepad(ctx: GameContext): GamepadSource {
   let available = typeof navigator.getGamepads === 'function';
   let known = false;
   let probe = 0;
-  let prevA = false, prevStart = false;
+  let prevA = false, prevStart = false, prevY = false;
   const v = new Float32Array(2);
 
   addEventListener('gamepadconnected', () => { known = true; inputBridge.gamepadConnected = true; });
@@ -51,10 +51,13 @@ export function createGamepad(ctx: GameContext): GamepadSource {
       const lx = v[0], ly = v[1];
       const a = pressed(0);
       const start = pressed(9);
-      const used = mx !== 0 || my !== 0 || lx !== 0 || ly !== 0 || a || start;
+      const yBtn = pressed(3);
+      const used = mx !== 0 || my !== 0 || lx !== 0 || ly !== 0 || a || start || yBtn;
       if (used) ctx.input.lastDevice = 'gamepad';
 
       if (start && !prevStart) inputBridge.onPause?.();
+      if (yBtn && !prevY) inputBridge.onInteract?.();
+      prevY = yBtn;
       if (a && !prevA && inputBridge.onConfirm?.(false)) { prevA = a; prevStart = start; return; }
       if (active) {
         src.x = mx; src.y = my; src.jump = a;

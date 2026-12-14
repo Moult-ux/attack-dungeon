@@ -5,6 +5,9 @@ import { createEventBus } from './core/events';
 import { detectQuality } from './core/quality';
 import { createAssets } from './core/assets';
 import { installDebug } from './core/debug';
+import { createHostSaveAdapter } from './core/host-save';
+import { createEconomy } from './game/economy/state';
+import { createSaveStore } from './game/economy/save';
 import { createRender } from './render';
 import { createCollisionWorld } from './physics';
 import { inputModule } from './input';
@@ -25,12 +28,21 @@ async function boot() {
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 1200);
   camera.position.set(20, 70, 40);
 
+  // The economy exists before any module: everyone may read `ctx.economy` and subscribe to its events in init().
+  // Saving is best-effort (memory → window.name → localStorage → optional host store) and never awaited.
+  const events = createEventBus();
+  const game: GameContext['game'] = { phase: 'loading', collected: new Set(), total: LEVEL.crystals.length, runTime: 0, freeRoam: false, start() {} };
+  const save = createSaveStore();
+  const economy = createEconomy({ events, level: LEVEL, save, game });
+  const hostSave = createHostSaveAdapter();
+  if (hostSave) save.attach(hostSave);
+
   const ctx: GameContext = {
     canvas, uiRoot, scene, camera, quality,
     render: null as any,
     assets: createAssets(),
     level: LEVEL,
-    events: createEventBus(),
+    events,
     input: { move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, jumpHeld: false, jumpPressed: false, lastDevice: quality.isTouch ? 'touch' : 'keyboard' },
     collision: createCollisionWorld(),
     player: {
@@ -40,7 +52,8 @@ async function boot() {
       hero: 'mage', heroes: [], setHero: async () => {},
     },
     env: { timeOfDay: 0, timeOfDayTarget: 0, sunDirection: new THREE.Vector3(0.5, 0.8, 0.3).normalize(), wind: { x: 1, z: 0, strength: 0.5 } },
-    game: { phase: 'loading', collected: new Set(), total: LEVEL.crystals.length, runTime: 0, start() {} },
+    game,
+    economy,
     elapsed: 0,
     cameraOverride: null,
   };
