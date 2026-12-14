@@ -1,5 +1,182 @@
 /**
- * STUB — shows the Mage until this hero is built. Replace this file (and `meta.ts`) with the real model:
- * `export async function createHero(ctx: GameContext): Promise<HeroModel>`, see ../types.ts and ../mage/index.ts.
+ * Le Fidèle — the player's drawing come to life, as literally as 3D allows.
+ *
+ *   body.ts   the whole character modelled in code (rounded boxes, tapered limbs, spiky hair, folded bandana)
+ *   face.ts   the 512² atlas painted on a canvas: the anime eyes (open / blink / laughing) and the cloth folds
+ *   anim.ts   the hand-made procedural animation (idle, run, jump, fall, land, glide, cheer, the POINTING pose)
+ *   build.ts  the small mesh builder behind body.ts
+ *
+ * Two draw calls: the lit body (one skinned mesh, soft PBR + the shared sky rim, so it sits in the game's light)
+ * and the INK — the thick black line of the drawing — an inverted hull of the same skinned geometry pushed out
+ * along smoothed normals. The line is 9 mm thick up close (the weight of the drawing's contour) and never thinner
+ * than about one screen pixel far away, so it stays a clean line instead of dissolving into dirt. Inside contours
+ * that a hull cannot produce (hairline, top edge of the bandana, cuff seams, knuckles) are modelled as thin dark
+ * bands. Placement, lean, squash & stretch and the glider are the shared HeroRig.
  */
-export { createHero } from '../mage';
+import * as THREE from 'three/webgpu';
+import {
+  attribute, cameraPosition, cameraProjectionMatrix, float, max, mix, modelWorldMatrix, normalLocal, positionLocal,
+  screenSize, texture, uniform, uv, vec3, vec4, vertexColor,
+} from 'three/tsl';
+import type { GameContext } from '../../../core/types';
+import type { HeroAnchor, HeroFrame, HeroMetrics, HeroModel } from '../types';
+import { createRimLight } from '../shared/materials';
+import { HeroRig } from '../shared/rig';
+import { Animator, POINT_FIRST } from './anim';
+import { BONE, BONE_COUNT, BONE_DEFS, J, buildBody } from './body';
+import { FACE_SHIFT, PALETTE, createAtlas } from './face';
+
+/** Thickness of the ink line up close (m) and its minimum on screen (physical pixels). */
+const INK_WIDTH = 0.0105;
+const INK_MIN_PX = 1.25;
+
+class Fidele implements HeroModel {
+  readonly root: THREE.Object3D;
+  readonly metrics: HeroMetrics = { height: 1.85, cameraHeight: 1.5, radius: 0.42 };
+  /** The turnaround of the sheet catches the pointing flourish; `run` lands on the widest stride. */
+  readonly sheet = { idle: POINT_FIRST + 1.4 - 0.5, run: 0.74, cheer: 1.44 };
+
+  private readonly rig: HeroRig;
+  private readonly rim = createRimLight();
+  private readonly anim: Animator;
+  private readonly model = new THREE.Group();
+  private readonly geometry = new THREE.BufferGeometry();
+  private readonly hullGeometry = new THREE.BufferGeometry();
+  private readonly skeleton: THREE.Skeleton;
+  private readonly atlas = createAtlas();
+  private readonly bodyMaterial: THREE.MeshStandardNodeMaterial;
+  private readonly inkMaterial: THREE.MeshBasicNodeMaterial;
+  private readonly faceShift = uniform(new THREE.Vector2(0, 0));
+
+  constructor(private readonly ctx: GameContext) {
+    // ---------------------------------------------------------------- geometry (one buffer set, two views)
+    const g = buildBody();
+    const attr = (array: Float32Array, size: number) => new THREE.BufferAttribute(array, size);
+    const position = attr(g.position, 3), color = attr(g.color, 3), ow = attr(g.ow, 1);
+    const skinIndex = new THREE.BufferAttribute(g.skinIndex, 4), skinWeight = attr(g.skinWeight, 4);
+    const index = new THREE.BufferAttribute(g.position.length / 3 > 65535 ? g.index : new Uint16Array(g.index), 1);
+    for (const geo of [this.geometry, this.hullGeometry]) {
+      geo.setAttribute('position', position);
+      geo.setAttribute('color', color);
+      geo.setAttribute('skinIndex', skinIndex);
+      geo.setAttribute('skinWeight', skinWeight);
+      geo.setIndex(index);
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5);
+      geo.boundingBox = new THREE.Box3(new THREE.Vector3(-0.9, -0.2, -0.9), new THREE.Vector3(0.9, 2.1, 0.9));
+    }
+    this.geometry.setAttribute('normal', attr(g.normal, 3));
+    this.geometry.setAttribute('uv', attr(g.uv, 2));
+    this.geometry.setAttribute('fx', attr(g.fx, 2));
+    this.hullGeometry.setAttribute('normal', attr(g.onormal, 3));
+    this.hullGeometry.setAttribute('ow', ow);
+
+    // ---------------------------------------------------------------- skeleton
+    const bones: THREE.Bone[] = [];
+    for (let i = 0; i < BONE_COUNT; i++) {
+      const [parent, x, y, z] = BONE_DEFS[i];
+      const bone = new THREE.Bone();
+      bone.name = `fidele-bone-${i}`;
+      if (parent < 0) { bone.position.set(x, y, z); this.model.add(bone); }
+      else { const p = BONE_DEFS[parent]; bone.position.set(x - p[1], y - p[2], z - p[3]); bones[parent].add(bone); }
+      bones.push(bone);
+    }
+    this.model.updateMatrixWorld(true);
+    this.skeleton = new THREE.Skeleton(bones);
+
+    // ---------------------------------------------------------------- materials
+    // Body: vertex colours, replaced by the atlas where `fx.x` says so (face, shirt folds, trouser streaks).
+    const fx = attribute('fx', 'vec2');
+    const tint = vertexColor(0).rgb;
+    const map = texture(this.atlas, uv().add(this.faceShift.mul(fx.y)));
+    const base = tint.mul(mix(vec3(1, 1, 1), map.rgb, fx.x));
+    const body = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0 });
+    body.colorNode = base;
+    // The face glows a touch on its own: the eyes stay bright when he stands with his back to the sun.
+    body.emissiveNode = this.rim.emissive(base, 0.22, 2.8, 0.09).add(base.mul(fx.y.mul(0.1)));
+    this.bodyMaterial = body;
+
+    // Ink: the same skinned geometry, back faces only, inflated along the smooth normals.
+    const ink = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+    const inkColor = new THREE.Color(PALETTE.ink);
+    const dist = cameraPosition.sub(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz).length();
+    const pixel = dist.mul(2).div((cameraProjectionMatrix as any).element(1).element(1).mul(screenSize.y));
+    const width = max(float(INK_WIDTH), pixel.mul(INK_MIN_PX)).mul(attribute('ow', 'float'));
+    ink.positionNode = positionLocal.add(normalLocal.normalize().mul(width));
+    // A hint of the fill colour in the line keeps it from reading as a hole at dusk; it stays ink.
+    ink.colorNode = vec3(inkColor.r, inkColor.g, inkColor.b).add(vertexColor(0).rgb.mul(0.035));
+    this.inkMaterial = ink;
+
+    const makeMesh = (geo: THREE.BufferGeometry, mat: THREE.Material, name: string) => {
+      const mesh = new THREE.SkinnedMesh(geo, mat);
+      mesh.name = name;
+      mesh.frustumCulled = false;
+      mesh.bind(this.skeleton, new THREE.Matrix4());
+      this.model.add(mesh);
+      return mesh;
+    };
+    const bodyMesh = makeMesh(this.geometry, body, 'hero');
+    bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
+    const inkMesh = makeMesh(this.hullGeometry, ink, 'hero-ink');
+    inkMesh.castShadow = false; inkMesh.receiveShadow = false;
+
+    // ---------------------------------------------------------------- anchors
+    const anchor = (bone: number, joint: readonly number[], at: readonly number[], mirror = false) => {
+      const o = new THREE.Object3D();
+      o.position.set((at[0] - joint[0]) * (mirror ? -1 : 1), at[1] - joint[1], at[2] - joint[2]);
+      bones[bone].add(o);
+      return o;
+    };
+    const palmL = anchor(BONE.handL, J.hand, J.palm), palmR = anchor(BONE.handR, J.hand, J.palm, true);
+    const head = anchor(BONE.head, J.head, J.headCentre);
+    const soleL = anchor(BONE.footL, J.foot, J.sole), soleR = anchor(BONE.footR, J.foot, J.sole, true);
+
+    // ---------------------------------------------------------------- animation; the grips go where the hands are
+    this.anim = new Animator(bones);
+    this.anim.setGlidePose();
+    this.model.updateMatrixWorld(true);
+    const gripL = palmL.getWorldPosition(new THREE.Vector3()), gripR = palmR.getWorldPosition(new THREE.Vector3());
+    this.rig = new HeroRig({ tiltPivot: 1.05, leanPivot: gripL.y, headHeight: J.headCentre[1] });
+    this.root = this.rig.root;
+    this.rig.body.add(this.model);
+    this.rig.setGrips(gripL, gripR);
+    this.rig.setAnchor('head', head);
+    this.rig.setAnchor('handL', palmL);
+    this.rig.setAnchor('handR', palmR);
+    this.rig.setAnchor('footL', soleL);
+    this.rig.setAnchor('footR', soleR);
+  }
+
+  get gliderAmount(): number { return this.rig.gliderAmount; }
+  get prewarm(): boolean { return this.rig.prewarm; }
+  set prewarm(v: boolean) { this.rig.prewarm = v; }
+
+  update(f: HeroFrame): void {
+    const phase = this.ctx.game.phase;
+    this.anim.pointing = phase === 'title' || phase === 'loading';
+    this.anim.update(f);
+    if (this.anim.kick !== 0) this.rig.kick(this.anim.kick);
+    this.rig.update(f);
+    this.rim.update(f.timeOfDay);
+    const shift = FACE_SHIFT[this.anim.face];
+    (this.faceShift.value as THREE.Vector2).set(shift[0], shift[1]);
+  }
+
+  getAnchor(anchor: HeroAnchor, out: THREE.Vector3): THREE.Vector3 {
+    return this.rig.getAnchor(anchor, out);
+  }
+
+  dispose(): void {
+    this.rig.dispose();
+    this.model.removeFromParent();
+    this.geometry.dispose();
+    this.hullGeometry.dispose();
+    this.bodyMaterial.dispose();
+    this.inkMaterial.dispose();
+    this.skeleton.dispose();
+    this.atlas.dispose();
+  }
+}
+
+export async function createHero(ctx: GameContext): Promise<HeroModel> {
+  return new Fidele(ctx);
+}
