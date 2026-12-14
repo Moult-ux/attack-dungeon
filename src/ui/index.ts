@@ -91,6 +91,7 @@ export const uiModule: GameModule = {
     title = createTitle(ctx, () => play(true));
     inputBridge.onConfirm = (fromGesture) => {
       if (ctx.game.phase === 'title' && !started) return play(fromGesture);
+      if (shop?.bagOpen) return false; // « Mon sac » over the pause menu: A / Enter act on its focused card
       if (pause.isOpen) { setPaused(ctx, false); return true; }
       return false;
     };
@@ -117,6 +118,7 @@ export const uiModule: GameModule = {
     inputBridge.onPause = () => {
       if (ctx.game.phase !== 'playing' && ctx.game.phase !== 'won') return;
       if (win.isOpen) return;
+      if (shop.bagOpen) { shop.closeBag(); return; } // Esc closes « Mon sac », back to the pause menu
       // Esc closes the shop first (never both the shop and the pause menu).
       if (shop.isOpen && !pause.isOpen) { shop.close(); return; }
       // Esc with the mouse captured can arrive twice (lost capture, then the key): never let the pair cancel out.
