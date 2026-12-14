@@ -5,8 +5,6 @@
 import type { HeroInfo, HeroKey, HeroModule } from './types';
 import { meta as mage } from './mage/meta';
 import { meta as fidele } from './fidele/meta';
-import { meta as aventurier } from './aventurier/meta';
-import { meta as mini } from './mini/meta';
 
 export interface HeroEntry extends HeroInfo {
   /** Dynamic import: the model's code (and whatever it imports alone) is only fetched when it is chosen. */
@@ -14,14 +12,13 @@ export interface HeroEntry extends HeroInfo {
 }
 
 export const HEROES: Record<HeroKey, HeroEntry> = {
-  mage: { ...mage, load: () => import('./mage/index') },
   fidele: { ...fidele, load: () => import('./fidele/index') },
-  aventurier: { ...aventurier, load: () => import('./aventurier/index') },
-  mini: { ...mini, load: () => import('./mini/index') },
+  mage: { ...mage, load: () => import('./mage/index') },
 };
 
 export const HERO_KEYS = Object.keys(HEROES) as HeroKey[];
-export const DEFAULT_HERO: HeroKey = 'mage';
+/** Le Fidèle (the player's own drawing) is the default; the Mage stays available. */
+export const DEFAULT_HERO: HeroKey = 'fidele';
 /** Catalogue for pickers and `__game.heroes()`. */
 export const HERO_LIST: readonly HeroInfo[] = HERO_KEYS.map((key) => ({ key, name: HEROES[key].name, description: HEROES[key].description }));
 
@@ -29,7 +26,7 @@ export const isHeroKey = (v: unknown): v is HeroKey => typeof v === 'string' && 
 
 const STORAGE_KEY = 'cite-perchee:heros';
 
-/** `?hero=<key>` wins, then the remembered choice, then the Mage. */
+/** `?hero=<key>` wins, then the remembered choice (ignored if that key no longer exists), then Le Fidèle. */
 export function initialHeroKey(): HeroKey {
   try {
     const fromUrl = new URLSearchParams(location.search).get('hero');

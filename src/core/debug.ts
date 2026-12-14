@@ -18,7 +18,7 @@ export function installDebug(ctx: GameContext) {
     /** Skip the title screen. */
     start() { ctx.game.start(); },
     teleport(x: number, y: number, z: number, yaw?: number) { ctx.player.teleport(new THREE.Vector3(x, y, z), yaw); },
-    /** Key of the hero model on screen ('mage' | 'fidele' | 'aventurier' | 'mini'). */
+    /** Key of the hero model on screen ('fidele' | 'mage'). */
     hero() { return ctx.player.hero; },
     /** Catalogue: `[{ key, name, description }]`. */
     heroes() { return ctx.player.heroes; },

@@ -1,6 +1,7 @@
 /**
  * Third-person camera rig: spring arm with collision, auto-recentring, glide pull-back, portrait-aware FOV,
- * cinematic orbits for the title and win screens, eased transitions between all of them.
+ * cinematic orbits for the title and win screens, a close-up of the hero on the title screen while the hero picker is
+ * used (`ctx.player.showcase`), eased transitions between all of them.
  *
  * Yaw convention (same as the stub it replaces): the camera sits at pivot + (sin yaw, ·, cos yaw) · distance,
  * so it LOOKS along (-sin yaw, -cos yaw). `look.x > 0` turns the view to the right.
@@ -18,6 +19,7 @@ const DIST = 6.6;
 const DIST_GLIDE = 8.6;
 const FOV = 55;
 const FOV_TITLE = 48;
+const FOV_CLOSE = 40;
 /** Horizontal field of view never drops below this (tall phone screens widen the vertical FOV instead). */
 const MIN_HFOV = (52 * Math.PI) / 180;
 const MAX_VFOV = 92;
@@ -32,6 +34,8 @@ export class CameraRig {
   distance = DIST;
   /** Height above the feet the arm pivots around: the hero's `metrics.cameraHeight` (set by the player module). */
   pivotHeight = 1.55;
+  /** Feet-to-top height of the hero on stage (`metrics.height`, set by the player module): sizes the title close-up. */
+  heroHeight = 2.1;
 
   private readonly pivot = new THREE.Vector3();
   private readonly pos = new THREE.Vector3();
@@ -46,6 +50,8 @@ export class CameraRig {
   private fovBase = FOV;
   private glideK = 0;
   private titleAngle = 0.62;
+  /** The title close-up of the hero is on (see `ctx.player.showcase`). */
+  private closeUp = false;
   private warp = -1;
   private wonTime = 0;
   /** 0..1: how much the view is given to the finale show. */
@@ -99,8 +105,23 @@ export class CameraRig {
       this.phase = phase;
     }
 
+    const closeUp = phase === 'title' && ctx.player.showcase;
+    if (closeUp !== this.closeUp) {
+      this.closeUp = closeUp;
+      // In and out of the hero close-up on the title screen: the same eased hand-over as between phases. (Leaving the
+      // title for play keeps the hand-over set up above.)
+      if (phase === 'title') {
+        this.fromPos.copy(cam.position); this.fromTarget.copy(this.target); this.fromFov = this.fovBase;
+        this.blend = 0;
+        this.blendTime = closeUp ? 1.25 : 1.8;
+      }
+    }
+
     let fov = FOV;
-    if (phase === 'title' || phase === 'loading') {
+    if (closeUp) {
+      fov = FOV_CLOSE;
+      this.updateCloseUp(ctx, ctrl);
+    } else if (phase === 'title' || phase === 'loading') {
       fov = FOV_TITLE;
       this.updateTitle(dt, ctx);
     } else {
@@ -142,6 +163,41 @@ export class CameraRig {
     const h = citadel.topY + t.height * (portrait ? 0.9 : 0.62) + Math.sin(ctx.elapsed * 0.17) * 3;
     this.pos.set(cx + Math.sin(this.titleAngle) * r, h, cz + Math.cos(this.titleAngle) * r);
     this.target.set(cx, citadel.topY + t.height * 0.47, cz);
+  }
+
+  // ------------------------------------------------------------------ title: close-up of the hero (hero picker)
+  /**
+   * The hero seen from the front, a little from his right, the lens slightly above his waist. The figure is placed
+   * where the title screen leaves room: on a landscape screen in the left column, feet near the bottom (the logo is at
+   * the top, « Jouer » in the middle, the picker at the bottom right), so the pointing arm of Le Fidèle's title pose
+   * points into the picture; on a portrait screen in the middle, between the ribbon and « Jouer ».
+   */
+  private updateCloseUp(ctx: GameContext, ctrl: PlayerController): void {
+    const p = ctrl.renderPos, yaw = ctrl.renderYaw;
+    const H = Math.max(1, this.heroHeight);
+    const aspect = ctx.camera.aspect;
+    const portrait = aspect < 1;
+    // from the front (f), turned 24° toward the hero's right (-l)
+    const a = 0.42;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), lx = Math.cos(yaw), lz = -Math.sin(yaw);
+    this.dir.set(fx * Math.cos(a) - lx * Math.sin(a), 0.14, fz * Math.cos(a) - lz * Math.sin(a)).normalize();
+    // the vertical field of view the lens will really have (same portrait rule as update())
+    let v = FOV_CLOSE;
+    const vFromH = (2 * Math.atan(Math.tan(MIN_HFOV / 2) / aspect) * 180) / Math.PI;
+    if (vFromH > v) v = Math.min(MAX_VFOV, vFromH + (FOV_CLOSE - FOV) * 0.6);
+    const tanV = Math.tan(THREE.MathUtils.degToRad(v) / 2), tanH = tanV * aspect;
+    // share of the picture height the figure fills, and where its middle sits (normalised device coordinates)
+    const frac = portrait ? 0.38 : 0.56, ndcX = portrait ? -0.12 : -0.6, ndcY = portrait ? -0.09 : -0.34;
+    let dist = H / frac / (2 * tanV);
+    this.pivot.set(p.x, p.y + H * 0.5, p.z);
+    // never through a wall: shorten the arm if something stands between him and the lens
+    if (this.world.raycastInto(this.pivot, this.dir, dist + 0.3, this.hit)) dist = Math.max(1.4, this.hit.distance - 0.3);
+    this.right.set(this.dir.z, 0, -this.dir.x).normalize(); // the picture's right when looking along -dir
+    // slide lens and aim together (the view stays frontal): the hero's middle lands at (ndcX, ndcY)
+    this.tmp.copy(this.right).multiplyScalar(-ndcX * dist * tanH);
+    this.tmp.y -= ndcY * dist * tanV;
+    this.target.copy(this.pivot).add(this.tmp);
+    this.pos.copy(this.pivot).addScaledVector(this.dir, dist).add(this.tmp);
   }
 
   // ------------------------------------------------------------------ gameplay follow / win orbit
@@ -212,7 +268,8 @@ export class CameraRig {
     const cp = Math.cos(this.pitch);
     this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
     let want = THREE.MathUtils.lerp(DIST, DIST_GLIDE, this.glideK) * (portrait ? 1.08 : 1);
-    if (won) want = 8.2;
+    // the victory orbit frames the whole hero: 8.2 m for the 2.1 m Mage, proportionally closer for a smaller one
+    if (won) want = 8.2 * THREE.MathUtils.clamp(this.heroHeight / 2.1, 0.75, 1.1);
     const free = this.armLength(want);
     if (free < this.distance) this.distance += (free - this.distance) * (1 - Math.exp(-40 * dt));
     else this.distance = Math.min(free, this.distance + (2.5 + (free - this.distance) * 3) * dt);

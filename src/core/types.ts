@@ -54,7 +54,7 @@ export interface CollisionWorld {
 
 // ---------------------------------------------------------------- player
 /** The playable hero models. One directory per key under `src/player/heroes/` (see `heroes/types.ts`). */
-export type HeroKey = 'mage' | 'fidele' | 'aventurier' | 'mini';
+export type HeroKey = 'fidele' | 'mage';
 
 /** What a hero picker needs to show. Text is French (user-facing). */
 export interface HeroInfo {
@@ -96,6 +96,11 @@ export interface PlayerState {
    * The choice is remembered (localStorage, best effort). Emits `player:hero`.
    */
   setHero(key: HeroKey): Promise<void>;
+  /**
+   * Title screen only: while true the camera leaves its cinematic orbit and frames the hero up close (the UI's hero
+   * picker sets it while it is being used). Ignored in every other phase.
+   */
+  showcase: boolean;
 }
 
 // ---------------------------------------------------------------- environment

@@ -7,6 +7,8 @@
  *   __player.studio.pose('run', 45)            idle | run | jump | fall | glide | cheer, turned 45° from the camera
  *   __player.studio.turn(180)                  same pose, seen from behind
  *   __player.studio.look(260)                  260 px per metre, floor 12 % above the bottom edge
+ *   __player.studio.backdrop([0, 0, 0])        flat backdrop of that linear colour, no floor (tools/hero-portraits.mjs
+ *                                              keys the hero out from two of them); backdrop(null) restores the stage
  *   __player.studio.exit()
  *
  * The hero is driven exactly as in play — `hero.update(frame)` at 60 Hz from a warped frame — so the sheet shows
@@ -43,6 +45,8 @@ export class Studio {
   private sun: THREE.DirectionalLight | null = null;
   private hemi: THREE.HemisphereLight | null = null;
   private uiVisibility = '';
+  /** Flat backdrop colour (linear) replacing the lit cyclorama and the floor, or null. */
+  private flat: THREE.Color | null = null;
 
   /** Unit vector from the stage toward the camera (horizontal) and the picture's right. */
   private readonly toCam = new THREE.Vector3(0, 0, 1);
@@ -94,6 +98,13 @@ export class Studio {
       this.stage = null;
     }
     this.ctx.uiRoot.style.visibility = this.uiVisibility;
+    this.flat = null;
+  }
+
+  /** A flat unlit backdrop of this linear colour and no floor (for cut-out portraits), or `null` for the normal stage. */
+  backdrop(rgb: readonly [number, number, number] | null): void {
+    this.flat = rgb ? new THREE.Color(rgb[0], rgb[1], rgb[2]) : null;
+    this.update();
   }
 
   private buildStage(): THREE.Group {
@@ -248,7 +259,8 @@ export class Studio {
   // ------------------------------------------------------------------ camera
   /**
    * Frames the stage: `pxPerMetre` on screen at the hero's distance, the floor line `floorPx` above the bottom
-   * edge (default 12 % of the height), the point `centre` metres to the right of the hero's axis in the middle.
+   * edge (default 12 % of the height; negative values put the floor below the picture, for close-ups), the point
+   * `centre` metres to the right of the hero's axis in the middle.
    */
   look(pxPerMetre: number, floorPx = -1, centre = 0): void {
     this.pxPerMetre = pxPerMetre; this.floorPx = floorPx; this.centre = centre;
@@ -259,7 +271,7 @@ export class Studio {
     const cam = this.ctx.camera;
     const h = Math.max(1, innerHeight);
     const metres = h / this.pxPerMetre;
-    const floorPx = this.floorPx >= 0 ? this.floorPx : h * 0.12;
+    const floorPx = this.floorPx !== -1 && Number.isFinite(this.floorPx) ? this.floorPx : h * 0.12;
     const dist = metres / (2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)));
     this.camTarget.copy(ORIGIN).addScaledVector(this.right, this.centre);
     this.camTarget.y += metres / 2 - floorPx / this.pxPerMetre;
@@ -288,6 +300,9 @@ export class Studio {
     if (this.sun) c.add(this.tmpColor.copy(this.sun.color).multiplyScalar(this.sun.intensity * Math.max(0, ctx.env.sunDirection.y)));
     if (this.hemi) c.add(this.tmpColor.copy(this.hemi.color).multiplyScalar(this.hemi.intensity));
     c.multiply(ALBEDO).multiplyScalar(1 / Math.PI);
+    if (this.flat) c.copy(this.flat);
+    const floor = this.stage?.getObjectByName('studio-floor');
+    if (floor) floor.visible = !this.flat;
     this.applyCamera();
   }
 }

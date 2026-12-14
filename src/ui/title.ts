@@ -1,6 +1,7 @@
 import type { GameContext } from '../core/types';
 import { button, formatTime, h } from './dom';
 import { controlChips, type Device } from './controls';
+import { createHeroPicker } from './heroes';
 import { fullscreenIcon, gem, playIcon, soundOffIcon, soundOnIcon, sparkle, starIcon } from './icons';
 import { enterFullscreen, exitFullscreen, fullscreenAvailable, isFullscreen, prefs, setMuted } from './prefs';
 
@@ -72,6 +73,19 @@ export function createTitle(ctx: GameContext, onPlay: () => void): TitleScreen {
     tools.appendChild(button('cp-round', fullscreenIcon, () => (isFullscreen() ? exitFullscreen() : enterFullscreen(ctx.quality.isTouch)), 'Plein écran'));
   }
 
+  // ---- hero picker (bottom right; bottom centre in portrait). Using it brings the camera close to the hero for a
+  // moment (`ctx.player.showcase`, read by the camera rig); a mouse resting on it keeps him framed.
+  let showTimer = 0, hovering = false;
+  const showcase = (seconds: number) => {
+    ctx.player.showcase = true;
+    clearTimeout(showTimer);
+    showTimer = window.setTimeout(() => { if (!hovering) ctx.player.showcase = false; }, seconds * 1000);
+  };
+  const picker = createHeroPicker(ctx, { look: 'cards', onUse: () => showcase(6), onSwapped: () => showcase(5) });
+  picker.el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hovering = true; showcase(6); } });
+  picker.el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hovering = false; showcase(1.6); } });
+  el.appendChild(picker.el);
+
   const controls = el.querySelector('.cp-controls') as HTMLElement;
   let hidden = false;
   return {
@@ -84,6 +98,8 @@ export function createTitle(ctx: GameContext, onPlay: () => void): TitleScreen {
     hide() {
       if (hidden) return;
       hidden = true;
+      clearTimeout(showTimer);
+      ctx.player.showcase = false;
       el.classList.add('out');
       setTimeout(() => { el.remove(); }, 700);
     },

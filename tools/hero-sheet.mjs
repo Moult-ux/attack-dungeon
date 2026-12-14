@@ -6,7 +6,7 @@
  *
  *   node tools/hero-sheet.mjs --hero <key> --out shots/<dir>/<name>.png [options]
  *
- *   --hero mage|fidele|aventurier|mini   which hero (default mage)
+ *   --hero fidele|mage         which hero (default fidele)
  *   --out file.png             the sheet. The ten cells are also saved one by one in <file>.cells/ (full resolution)
  *   --backend webgl|webgpu     default webgl. Check both: a phone uses WebGPU when it can, WebGL2 otherwise
  *   --tod 0|0.7|1              time of day: 0 midday (default) · 0.7 golden hour · 1 dusk
@@ -27,7 +27,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i < 0 ? def : (argv[i + 1] === undefined || argv[i + 1].startsWith('--') ? true : argv[i + 1]); };
 
-const hero = String(opt('hero', 'mage'));
+const hero = String(opt('hero', 'fidele'));
 const out = String(opt('out', `shots/heroes/${hero}.png`));
 const backend = String(opt('backend', 'webgl'));
 const quality = String(opt('quality', 'high'));

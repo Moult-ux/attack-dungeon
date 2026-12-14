@@ -221,9 +221,10 @@ export const uiModule: GameModule = {
       portrait = isPortrait;
       rotateTimer = isPortrait ? 8 : 0;
       rotateEl.classList.toggle('show', isPortrait);
+      root.classList.toggle('cp-nudging', isPortrait);
     } else if (rotateTimer > 0) {
       rotateTimer -= dt;
-      if (rotateTimer <= 0) rotateEl.classList.remove('show');
+      if (rotateTimer <= 0) { rotateEl.classList.remove('show'); root.classList.remove('cp-nudging'); }
     }
 
     // The whole UI warms up with the sky: indigo glass at noon, plum at dusk.

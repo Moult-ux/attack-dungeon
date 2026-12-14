@@ -2,6 +2,7 @@ import type { GameContext, QualityTier } from '../core/types';
 import { applyTier } from '../core/quality';
 import { button, h } from './dom';
 import { controlChips, type Device } from './controls';
+import { createHeroPicker } from './heroes';
 import { playIcon, restartIcon } from './icons';
 import { enterFullscreen, exitFullscreen, fullscreenAvailable, isFullscreen, prefs, setMuted } from './prefs';
 
@@ -23,6 +24,7 @@ export function createPause(ctx: GameContext, onResume: () => void, onMuteChange
        <div class="cp-card-tab"><span>Pause</span></div>
        <div class="cp-card-body">
          <div class="cp-row cp-row-main"></div>
+         <div class="cp-row cp-row-hero"><label>Changer de héros</label></div>
          <div class="cp-row"><label>Qualité</label><div class="cp-seg" role="group" aria-label="Qualité"></div></div>
          <div class="cp-row cp-row-sound"><label>Son</label></div>
          <div class="cp-row cp-row-fs"><label>Plein écran</label></div>
@@ -34,8 +36,12 @@ export function createPause(ctx: GameContext, onResume: () => void, onMuteChange
   const resume = button('cp-btn cp-btn-big', `${playIcon}<span>Reprendre</span>`, () => onResume());
   el.querySelector('.cp-row-main')!.appendChild(resume);
 
+  // --- hero (swapped live behind the menu)
+  const heroPicker = createHeroPicker(ctx, { look: 'seg' });
+  el.querySelector('.cp-row-hero')!.appendChild(heroPicker.el);
+
   // --- quality
-  const seg = el.querySelector('.cp-seg') as HTMLElement;
+  const seg = el.querySelector('.cp-seg[aria-label="Qualité"]') as HTMLElement;
   const segButtons = TIERS.map(({ tier, label }) => {
     const b = button('cp-seg-btn', label, () => {
       if (ctx.quality.tier === tier) return;
@@ -106,7 +112,7 @@ export function createPause(ctx: GameContext, onResume: () => void, onMuteChange
     open(device) {
       isOpen = true;
       controls.innerHTML = controlChips(device);
-      sound.sync(); fs?.sync(); syncQuality(); disarm();
+      sound.sync(); fs?.sync(); syncQuality(); heroPicker.sync(); disarm();
       el.classList.add('open');
       if (device !== 'touch') { try { resume.focus({ preventScroll: true }); } catch { /* ignore */ } }
     },

@@ -74,6 +74,7 @@ function install(next: HeroModel, key: HeroKey, ctx: GameContext): void {
   ctx.player.object = next.root;
   ctx.player.hero = key;
   rig.pivotHeight = next.metrics.cameraHeight;
+  rig.heroHeight = next.metrics.height;
   // Same place, same state: a warped frame of zero duration snaps it where the old one stood (an open glider
   // pops open again on the new model); the first frames also compile everything it will draw.
   next.prewarm = true; heroPrewarm = PREWARM_FRAMES;
@@ -114,12 +115,12 @@ export const playerModule: GameModule = {
     ctrl.pos.set(...ctx.level.spawn.position); ctrl.renderPos.copy(ctrl.pos); ctrl.yaw = ctrl.renderYaw = ctx.level.spawn.yaw;
     sync(ctx);
 
-    // ?hero=<key>, else the remembered choice, else the Mage. A hero that fails to load never blocks the game.
+    // ?hero=<key>, else the remembered choice, else Le Fidèle. A hero that fails to load never blocks the game.
     let key = initialHeroKey();
     let first: HeroModel;
     try { first = await createHero(key, ctx); } catch (err) {
       if (key === DEFAULT_HERO) throw err;
-      console.error(`[player] le héros « ${key} » n'a pas pu être chargé, retour au Mage`, err);
+      console.error(`[player] le héros « ${key} » n'a pas pu être chargé, retour au héros par défaut`, err);
       key = DEFAULT_HERO;
       first = await createHero(key, ctx);
     }

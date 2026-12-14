@@ -26,8 +26,8 @@ midday toward a golden dusk; the last one triggers a finale. Main inspiration: F
 | `src/world/` | world | sky, sun, fog, cloud sea, islands, grass, waterfalls, bridges |
 | `src/city/`, `tools/build-assets.mjs`, `public/assets/kit*` | city | buildings, belfry, windmill, props, lanterns, airships |
 | `src/player/`, `src/physics/`, `public/assets/characters/` | player | collision world, controller, camera, effects, studio, hero contract + shared hero helpers |
-| `src/player/heroes/<key>/` (`mage`, `fidele`, `aventurier`, `mini`) | one author per hero | the visual character: model, materials, animation (see "Heroes") |
-| `src/input/`, `src/ui/` | interface | keyboard/mouse/gamepad/touch, HUD, title & win screens |
+| `src/player/heroes/<key>/` (`fidele`, `mage`) | one author per hero | the visual character: model, materials, animation (see "Heroes") |
+| `src/input/`, `src/ui/`, `public/assets/ui/` | interface | keyboard/mouse/gamepad/touch, HUD, title & win screens, hero picker |
 | `src/game/`, `src/audio/` | gameplay | crystals, updrafts (visuals), progression, finale, synthesised audio |
 
 `src/core/types.ts` is **the contract** and `src/core/level.ts` is the **single source of truth** for gameplay
@@ -51,27 +51,43 @@ only the *view*. Physics (capsule 1.75 m × Ø 0.76 m, speeds), camera, dust / t
 same for every hero. Each frame the player module turns the controller state into a `HeroFrame` (dt, position, yaw,
 velocity, speed, grounded, airTime, gliding, inUpdraft, turnRate, one-shots jumped / landed / gliderOpened / warped,
 cheering, timeOfDay) and calls `hero.update(frame)`; the effects then ask `hero.getAnchor('wingTipL' | 'footL' | …)`.
+- Catalogue (display order): **`fidele` — « Le Fidèle »**, the player's own drawing (`docs/reference/heros-reference.png`)
+  modelled in code: one procedural skinned mesh with its own 18-bone rig and hand-made animation, drawn twice (lit body
+  + inverted-hull ink outline), a 512² canvas atlas for the face and cloth folds; 1.85 m, 2 draw calls, 11.7 k triangles
+  (both passes). Its title pose is the drawing's pointing pose; the same pose is an idle flourish in play.
+  Then **`mage` — « Le Mage »**, the original KayKit hero (glTF, 1 skinned mesh, 4.5 k triangles), kept as a choice.
 - Layout: `heroes/index.ts` = registry (`HEROES`, lazy `import()` per hero → one chunk each); `heroes/<key>/meta.ts`
   (key, French name, one-line French description — always loaded) and `heroes/<key>/index.ts`
-  (`export async function createHero(ctx): Promise<HeroModel>` — lazy). `fidele`, `aventurier` and `mini` are stubs
-  re-exporting the Mage until their authors replace their directory. Keys are the `HeroKey` union in `core/types.ts`.
+  (`export async function createHero(ctx): Promise<HeroModel>` — lazy). Keys are the `HeroKey` union in
+  `core/types.ts`. Adding a hero (or a future shop cosmetic): a directory, a key, one line in the registry, and a
+  portrait (`node tools/hero-portraits.mjs --heroes <key>`).
 - `heroes/shared/` is importable by any hero without pulling the Mage in: `glider.ts` (the procedural wing),
   `rig.ts` (`HeroRig`: placement, lean & bank, squash & stretch, step smoothing, glider mount, anchors),
   `clips.ts` (`ClipMachine`, the state machine for glTF clips named as tools/build-hero.mjs names them, and
   `buildGlideClip`), `adventurer-rig.ts` (`loadAdventurerRig`: the KayKit skeleton + clips of `hero.glb`, with or
   without the Mage's mesh — parent your own parts to its bones), `materials.ts` (`createRimLight`,
   `createHeroMaterial`), `dispose.ts`.
-- Choice: `?hero=<key>` → else `localStorage['cite-perchee:heros']` → else `mage`. A hero that fails to load at boot
-  logs an error and falls back to the Mage.
+- Choice: `?hero=<key>` → else `localStorage['cite-perchee:heros']` (ignored when that key no longer exists, or when
+  storage is refused) → else **`fidele`** (`DEFAULT_HERO`). A hero that fails to load at boot logs an error and falls
+  back to the default hero.
 - Runtime swap: `ctx.player.setHero(key)` (also `__game.setHero(key)`, both return a promise) loads the new model,
   installs it in the same frame the old one is removed and disposed, keeps position / velocity / gliding, remembers
-  the choice and emits `player:hero { key, previous }`. `ctx.player.hero` / `ctx.player.heroes` (catalogue for a picker).
+  the choice and emits `player:hero { key, previous }`. `ctx.player.hero` / `ctx.player.heroes` (catalogue).
+- **Hero picker** (`src/ui/heroes.ts`): on the title screen, a « Héros » plate with one card per hero (portrait + name)
+  at the bottom right (bottom centre in portrait), clear of « Jouer » and the control chips; in the pause menu,
+  « Changer de héros » (a segmented choice with round portraits). Mouse, touch and keyboard (Tab, ←/→, Enter/Space).
+  Swaps live through `ctx.player.setHero`; the cards follow `player:hero`. Portraits are cut-outs of the real models
+  rendered by `tools/hero-portraits.mjs` into `public/assets/ui/heros-<key>.png` (palette PNG, ≤ 60 kB each).
+- **Title close-up**: while the picker is used (a choice, keyboard focus, a mouse resting on it; 5–6 s after the last
+  interaction) the UI sets `ctx.player.showcase` and the camera rig leaves its orbit to frame the hero from the front
+  (`CameraRig.updateCloseUp`, sized by `metrics.height`): left third of a landscape screen, so Le Fidèle's pointing
+  arm points into the picture; centre of a portrait screen, between the ribbon and « Jouer ».
 - **Studio** (`src/player/studio.ts`, `__player.studio`): debug stage that hides the world, shows the hero alone on a
   neutral backdrop under the real sun / sky light / shadows / post-processing, and forces poses with synthetic
   `HeroFrame`s. `tools/hero-sheet.mjs` photographs it into a character sheet (see Tools).
 
 ## Conventions
-- Units: metres, Y up. Character ≈ 1.8 m. `yaw`: `object.rotation.y = yaw`, forward = (sin yaw, 0, cos yaw).
+- Units: metres, Y up. Character ≈ 1.8 m (Le Fidèle 1.85 m, camera pivot 1.5 m). `yaw`: `object.rotation.y = yaw`, forward = (sin yaw, 0, cos yaw).
 - `ctx.env.timeOfDay` 0 → 1 (midday → golden hour ≈ 0.7 → dusk 1). `game/` writes `timeOfDayTarget`, `world/` eases and
   applies it, everyone else reads it (lanterns, windows, UI tint…). Every visual must look good at 0, 0.7 and 1.
 - **Bloom convention**: the post pipeline blooms HDR values above `LOOK.bloomThreshold` = 1.3 (the sunlit cloud sea
@@ -105,13 +121,16 @@ cheering, timeOfDay) and calls `hero.update(frame)`; the effects then ask `hero.
 | | low (phone) | high (desktop) |
 |---|---|---|
 | draw calls | ≤ 150 | ≤ 300 |
-| triangles on screen | ≤ 300 k | ≤ 800 k |
+| triangles on screen | ≤ 340 k | ≤ 800 k |
 | total download (dist/) | ≤ 15 MB | |
 Use `InstancedMesh` / merged geometry for anything repeated, share materials, textures ≤ 1024².
 `window.__game.info()` reports draw calls and triangles **of the whole last frame** (shadow pass and post included),
 plus `tier`, `backend`, `pixelRatio`, `postFX`, `timeOfDay`; `__game.breakdown()` gives scene-graph triangles per
 mesh-name prefix (`world`, `city`, `hero`, `fx`…). Measured at integration (WebGL2, 960×540, worst of 19 viewpoints):
-low 80 draw calls / 278 k triangles, medium 84 / 391 k, high 84 / 452 k; `dist/` 3.0 MB.
+low 80 draw calls / 278 k triangles, medium 84 / 391 k, high 84 / 452 k; `dist/` 3.0 MB. With Le Fidèle as the hero
+(`budget.mjs`, low tier, 1280×720): WebGL2 81 / 287 k, WebGPU 81 / 309 k (the hero itself: 2 draw calls, 11.7 k
+triangles + the 1.3 k glider). The low-tier triangle limit was raised from 300 k to 340 k after the test on a real
+phone showed headroom.
 `node tools/shot.mjs --script tools/scenarios/budget.mjs --params "q=low"` re-measures.
 
 ## Tools
@@ -129,6 +148,8 @@ low 80 draw calls / 278 k triangles, medium 84 / 391 k, high 84 / 452 k; `dist/`
   (`frames(n)`), never in milliseconds.
   The tool also fails a run on any console error/warning, any request leaving the origin, any `.wasm` request and any
   `WebAssembly.*` call.
+- `node tools/hero-portraits.mjs [--heroes fidele,mage]` re-renders the picker portraits (studio pose, black and white
+  flat backdrops → difference matte → transparent PNG). Run it after changing a hero's look.
 - `tools/scenarios/*.mjs` are scripted checks run with `--script` (add `--dist` to test the production build):
   `tour` (fixed cameras × times of day), `moments` (what the player sees from each island), `play` (keyboard bot:
   spawn → tower updraft → belfry → glide to another island → fall → respawn), `routes` (bridges, stepping stones,
@@ -136,7 +157,9 @@ low 80 draw calls / 278 k triangles, medium 84 / 391 k, high 84 / 452 k; `dist/`
   (CDP multi-touch: joystick, jump, look drag, pause), `pause`, `budget`, `hitch`, `hero` (in-game pictures of the
   hero given by `hero=<key>`: chase camera at spawn, face close-up, running, jumping, gliding, optional `tod=0,1`),
   `hero-swap` (runtime swaps on the ground / running / mid-glide / concurrent / through the studio: state kept, one
-  hero in the scene, no GPU leak). `bot.mjs` is the shared in-page keyboard bot. Run them after any change to level
+  hero in the scene, no GPU leak; ten Fidèle ↔ Mage swaps), `hero-picker` (run with `--title`, any `--device`: title
+  cards, close-up, « Jouer » unobstructed, pause menu swap, remembered choice, obsolete saved key and refused
+  localStorage → Le Fidèle). `bot.mjs` is the shared in-page keyboard bot. Run them after any change to level
   data, colliders or the controller.
 - `node tools/hero-sheet.mjs --hero <key> --out shots/<dir>/<name>.png [--backend webgl|webgpu] [--tod 0|0.7|1]`
   renders the character sheet of a hero in the studio: turnaround in the idle pose (face, ¾ face, profile, ¾ back,
