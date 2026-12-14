@@ -261,6 +261,9 @@ export class Finale {
     pool.emit(x + dx * c + dz * sn, y + dy, z + dz * c - dx * sn, 0, -0.6, 0, GLITTER);
   }
 
+  /** One rocket on demand (the shop's « Feu d’artifice »), independent of the finale show. */
+  launch(x: number, y: number, z: number, groundY: number): void { this.rocket(x, y, z, groundY); }
+
   /** A rocket climbs from `groundY` and bursts at (x, y, z). */
   private rocket(x: number, y: number, z: number, groundY: number): void {
     const pool = this.pool, p = this.ctx.player.position;

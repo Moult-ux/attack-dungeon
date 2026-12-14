@@ -5,6 +5,8 @@
  *   crystals.ts (gems, armillary rings) · auras.ts (halos, light pillars, magic circles) · updrafts.ts ·
  *   particles.ts (pooled sparks) · finale.ts (beacon, fireworks, sky lanterns).
  * Draw calls with everything on screen: 7 while playing (+1 while sparks are alive), 9 during the finale.
+ *
+ * Treasure (chests, coins, shop proximity) lives in economy/ and is driven from here: see economy/index.ts.
  */
 import * as THREE from 'three/webgpu';
 import type { GameContext, GameModule } from '../core/types';
@@ -14,6 +16,7 @@ import { Finale, SHOW_SECONDS } from './finale';
 import { SparkPool } from './particles';
 import { PAL, uDusk, uSun, uTime, type RGB } from './shared';
 import { createUpdrafts } from './updrafts';
+import { createTreasure, type Treasure } from './economy';
 
 /** Pickup radius around the player's chest (m). Airborne crystals are a little more forgiving: fly through the ring. */
 const PICK_RADIUS = 1.7;
@@ -30,6 +33,7 @@ const LOST_HINT = 60;
 let crystals: Crystals;
 let pool: SparkPool;
 let finale: Finale;
+let treasure: Treasure;
 let finaleAt = -1;
 let won = false;
 let sincePickup = 0;
@@ -141,13 +145,15 @@ export const gameModule: GameModule = {
       ctx.events.emit('game:start', {});
     };
 
-    const glows = new Glows(ctx.level.crystals.length + 2);
-    const pillars = new Pillars(ctx.level.crystals.length + ctx.level.updrafts.length + 2);
-    const circles = new Circles(ctx.level.crystals.length + ctx.level.updrafts.length);
+    // Room for the treasure's hints in the shared pools: a halo per chest (+ a few spare), two circles, two beams.
+    const glows = new Glows(ctx.level.crystals.length + 2 + ctx.level.chests.length + 6);
+    const pillars = new Pillars(ctx.level.crystals.length + ctx.level.updrafts.length + 2 + 2);
+    const circles = new Circles(ctx.level.crystals.length + ctx.level.updrafts.length + 2);
     pool = new SparkPool(2048);
     crystals = new Crystals(ctx, glows, pillars, circles);
     createUpdrafts(ctx, pillars, circles);
     finale = new Finale(ctx, pool, glows, pillars);
+    treasure = createTreasure(ctx, { pool, glows, pillars, circles, firework: (x, y, z, groundY) => finale.launch(x, y, z, groundY) });
     ctx.scene.add(circles.mesh, pillars.mesh, glows.mesh, pool.mesh);
 
     // Debug / test hooks (tools/shot.mjs --eval): __gameplay.collect('c_plaza'), .collectAll(), .finale().
@@ -161,6 +167,7 @@ export const gameModule: GameModule = {
 
   start(ctx) {
     crystals.settle(ctx);
+    treasure.start(ctx);
   },
 
   update(dt, ctx) {
@@ -172,7 +179,8 @@ export const gameModule: GameModule = {
 
     chest.copy(player.position); chest.y += CHEST;
     if (game.phase === 'playing' && !finale.started) {
-      game.runTime += dt;
+      // Shopping does not count against the record.
+      if (!ctx.economy.shop.open) game.runTime += dt;
 
       // --- collection: swept test so a fast glide or fall never tunnels through a crystal
       const swept = hasPrev && prevChest.distanceToSquared(chest) < 36; // a longer jump is a teleport / respawn
@@ -198,6 +206,7 @@ export const gameModule: GameModule = {
     }
     prevChest.copy(chest); hasPrev = true;
     crystals.update(now);
+    treasure.update(dt, ctx);
 
     // --- finale: fireworks keep going; the win screen comes after a few seconds of free flight
     finale.update(now);

@@ -56,7 +56,7 @@ function fillFrame(dt: number, ctx: GameContext): HeroFrame {
   f.jumped = ctrl.justJumped; f.landed = ctrl.justLanded; f.gliderOpened = ctrl.justOpened;
   f.warped = ctrl.warpCount !== heroWarp;
   heroWarp = ctrl.warpCount;
-  f.cheering = ctx.game.phase === 'won';
+  f.cheering = ctx.game.phase === 'won' && !ctx.game.freeRoam;
   f.timeOfDay = ctx.env.timeOfDay;
   return f;
 }
@@ -189,7 +189,9 @@ export const playerModule: GameModule = {
     if (dbg.paused) return;
     dbg.time += dt;
     dbg.autopilot?.(input, dbg.time);
-    const enabled = p.controllable && ctx.game.phase === 'playing';
+    // Playing, or roaming after the win card was dismissed; never while the shop screen is open.
+    const roaming = ctx.game.phase === 'playing' || (ctx.game.phase === 'won' && ctx.game.freeRoam);
+    const enabled = p.controllable && roaming && !ctx.economy.shop.open;
 
     // Camera-relative stick → world direction. (The camera looks along -(sin yaw, cos yaw); its right is (cos yaw, -sin yaw).)
     const s = Math.sin(rig.yaw), c = Math.cos(rig.yaw);
