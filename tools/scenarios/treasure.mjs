@@ -6,7 +6,13 @@
 //   3. routes    — the intended ways to the hard chests, flown by a bot with the real controller (headless);
 //   4. wallet    — buy / refuse / equip / preview / royal reward / shop clock / save across a page reload;
 //   5. pictures  — with `shots=1`: one picture per chest and the two shop framings.
-//   node tools/shot.mjs --script tools/scenarios/treasure.mjs --out shots/<dir>/x.png [--params "shots=1&only=routes"]
+//   6. feel      — a chest opened by touch credits the purse at once, counts its coins in `inFlight`, and every coin
+//      flies into the hero (`coin:landed` × n, `inFlight` back to 0); a loose coin does the same; reset mid-flight.
+//   7. save      — SaveStore rules in the page (dev server only: imports src/game/economy/save.ts): garbage, newer
+//      versions, numeric strings, late host answer (merge with this session's earnings), null, garbage, rejection,
+//      a host that never answers or throws; then localStorage refused → « Rejouer » keeps the purse via window.name,
+//      and localStorage + window.name both refused → the game still plays and pays.
+//   node tools/shot.mjs --script tools/scenarios/treasure.mjs --out shots/<dir>/x.png [--params "shots=1&only=routes,feel,save"]
 // Prints one line per check and ends with `treasure: all ok` or `treasure: N PROBLEM(S)`.
 export default async ({ page, shot, ev, sleep, frames, info, log }) => {
   const q = new URL(page.url()).searchParams;
@@ -257,6 +263,154 @@ export default async ({ page, shot, ev, sleep, frames, info, log }) => {
     const prize = await ev(`__game.ctx.level.finalePrize`);
     check(s.coins === 50 + prize, 'last crystal pays the finale prize', s.coins);
     await ev(`__game.resetSave()`);
+  }
+
+  // ------------------------------------------------------------------ 6. feel: purse, inFlight, flying coins
+  if (want('feel')) {
+    log('--- feel');
+    await ev(`__game.resetSave(); window.__landed = 0; window.__landedLeft = []; __game.ctx.events.on('coin:landed', (e) => { window.__landed += e.n; window.__landedLeft.push(e.left); })`);
+    await ev(`(() => { const c = __game.ctx.level.chests.find((k) => k.id === 'k_bienvenue'); __game.teleport(c.position[0] + 4, c.position[1] + 0.05, c.position[2]); })()`);
+    await frames(3);
+    // walk in: the touch credits at once and counts the coins as flying
+    await ev(`(() => { const c = __game.ctx.level.chests.find((k) => k.id === 'k_bienvenue'); __game.teleport(c.position[0] + 1.1, c.position[1] + 0.05, c.position[2]); })()`);
+    await frames(2);
+    let w = await ev(`__game.wallet()`);
+    check(w.coins === 10 && w.inFlight > 0 && w.inFlight <= 10, 'touch: purse credited at once, coins in flight', JSON.stringify({ coins: w.coins, inFlight: w.inFlight }));
+    // walk away while they fly: they follow the hero
+    await ev(`(() => { const c = __game.ctx.level.chests.find((k) => k.id === 'k_bienvenue'); __game.teleport(c.position[0] + 7, c.position[1] + 0.05, c.position[2] + 3); })()`);
+    let landed = 0;
+    for (let i = 0; i < 40 && landed < 10; i++) { await frames(5); landed = await ev(`window.__landed`); }
+    w = await ev(`__game.wallet()`);
+    const lefts = await ev(`window.__landedLeft`);
+    check(landed === 10 && w.inFlight === 0 && lefts[lefts.length - 1] === 0, 'every coin reached the hero (coin:landed × 10, inFlight 0)', landed, JSON.stringify(lefts));
+    const anim = await ev(`(() => { const m = __game.ctx.scene.getObjectByName('treasure-chests'); return !!m && m.visible; })()`);
+    check(anim, 'chest mesh in the scene');
+    // a loose coin: +1 at once, flies, lands
+    await ev(`window.__landed = 0; (() => { const c = __game.ctx.level.looseCoins.find((k) => k.trail === 't_pierres'); __game.teleport(c.position[0], c.position[1] - 0.9, c.position[2]); })()`);
+    await frames(2);
+    w = await ev(`__game.wallet()`);
+    // (the hero falls from there and may take the next coins of the string: each one is worth 1)
+    check(w.taken >= 1 && w.coins === 10 + w.taken, 'loose coin: +1 at once', w.coins, 'taken', w.taken);
+    for (let i = 0; i < 20 && (await ev(`__game.economy.inFlight`)) > 0; i++) await frames(4);
+    w = await ev(`__game.wallet()`);
+    check((await ev(`window.__landed`)) === w.taken && w.inFlight === 0, 'loose coins flew into the hero', JSON.stringify({ landed: await ev(`window.__landed`), inFlight: w.inFlight }));
+    // a reset while coins fly leaves nothing owed
+    await ev(`(() => { const c = __game.ctx.level.chests.find((k) => k.id === 'k_taverne'); __game.gotoChest('k_taverne'); })()`);
+    await ev(`(() => { const c = __game.ctx.level.chests.find((k) => k.id === 'k_taverne'); __game.teleport(c.position[0], c.position[1] + 0.05, c.position[2] + 1.0); })()`);
+    await frames(3);
+    await ev(`(() => { const s = __game.ctx.level.spawn.position; __game.teleport(s[0], s[1] + 0.05, s[2]); __game.resetSave(); })()`);
+    await frames(40);
+    w = await ev(`__game.wallet()`);
+    check(w.coins === 0 && w.inFlight === 0 && w.opened.length === 0, 'reset mid-fountain: purse 0, nothing in flight, chests closed', JSON.stringify({ coins: w.coins, inFlight: w.inFlight }));
+    await ev(`(() => { const s = __game.ctx.level.spawn.position; __game.teleport(s[0], s[1] + 0.05, s[2]); })()`);
+    await frames(3);
+    await ev(`__game.resetSave()`);
+  }
+
+  // ------------------------------------------------------------------ 7. save: SaveStore rules, refused storage
+  if (want('save')) {
+    log('--- save');
+    // dev server only (no failing request on a production build): Vite's client script is in the page
+    const dev = await ev(`!!document.querySelector('script[src="/@vite/client"]')`);
+    if (!dev) log('  (production build: SaveStore unit checks skipped, storage checks below still run)');
+    else {
+      const r = await ev(`(async () => {
+        const S = await import('/src/game/economy/save.ts');
+        const out = {};
+        out.garbage = [null, 3, 'x', [], {}, { v: 'one' }, { v: 0 }].every((g) => S.sanitizeSave(g) === null);
+        out.future = S.sanitizeSave({ v: 2, earned: 999 }) === null && S.isFromTheFuture({ v: 2 });
+        const t = S.sanitizeSave({ v: 1, earned: '120', spent: 500, owned: ['sillage:or', 7, 'x'.repeat(200)], equipped: { voile: 'dragon' }, found: ['k_pont', 'k_pont'] });
+        out.tolerant = t && t.earned === 120 && t.spent === 120 && t.owned.length === 1 && t.equipped.sillage === 'turquoise' && t.found.length === 1;
+        // late merge: boot had 100/40, this session earned 30 and spent 20 and wore nothing new; the host knew 150/60
+        const boot = { v: 1, earned: 100, spent: 40, owned: ['sillage:or'], equipped: { voile: 'cite', sillage: 'or' }, powersOff: [], found: ['k_pont'] };
+        const mine = { ...boot, earned: 130, spent: 60, owned: ['sillage:or', 'voile:marche'], found: ['k_pont', 'k_taverne'] };
+        const theirs = { v: 1, earned: 150, spent: 60, owned: ['pouvoir:bottes'], equipped: { voile: 'nuage', sillage: 'turquoise' }, powersOff: ['bottes'], found: ['k_mage'] };
+        const m = S.mergeLate(boot, mine, theirs);
+        out.merge = m.earned === 180 && m.spent === 80 && m.owned.length === 3 && m.found.length === 3 && m.equipped.voile === 'nuage' && m.powersOff[0] === 'bottes';
+        const mine2 = { ...mine, equipped: { voile: 'marche', sillage: 'or' } };
+        out.mergeKeepsWorn = S.mergeLate(boot, mine2, theirs).equipped.voile === 'marche';
+        // stores with misbehaving host adapters (each store reads/writes the same storage as the game: restore after)
+        const saved = (() => { try { return localStorage.getItem('cite-perchee:sauvegarde'); } catch { return null; } })();
+        const savedName = window.name;
+        const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+        const stores = [];
+        const make = (adapter) => { const st = S.createSaveStore(); stores.push(st); const seen = []; st.subscribe((d) => seen.push(d)); st.attach(adapter); return { st, seen }; };
+        const writes = [];
+        const late = make({ load: () => wait(150).then(() => ({ v: 1, earned: 500, spent: 0, owned: ['voile:dragon'], equipped: { voile: 'dragon', sillage: 'turquoise' }, powersOff: [], found: [] })), save: async (d) => { writes.push(d); } });
+        const before = late.st.get();
+        late.st.set({ ...before, earned: before.earned + 25 }, true);
+        const pendingLayer = late.st.layers.remote;
+        await wait(300);
+        out.late = pendingLayer === 'pending' && late.st.layers.remote === 'ready' && late.seen.length === 1 && late.st.get().earned === Math.max(before.earned, 500) + 25 && late.st.get().owned.includes('voile:dragon') && writes.length >= 1;
+        const nul = make({ load: async () => null, save: async () => {} }); await wait(20);
+        out.null = nul.st.layers.remote === 'ready' && nul.seen.length === 0;
+        const junk = make({ load: async () => ({ hello: 'world' }), save: async () => {} }); await wait(20);
+        out.junk = junk.st.layers.remote === 'ready' && junk.seen.length === 0;
+        const rej = make({ load: () => Promise.reject(new Error('no')), save: async () => { throw new Error('no'); } }); await wait(20);
+        out.reject = rej.st.layers.remote === 'failed' && rej.seen.length === 0;
+        const never = make({ load: () => new Promise(() => {}), save: async () => { writes.push('never'); } }); never.st.flush(); await wait(20);
+        out.never = never.st.layers.remote === 'pending' && !writes.includes('never');
+        const thrower = make({ load: () => { throw new Error('sync'); }, save: () => { throw new Error('sync'); } }); thrower.st.flush();
+        out.throws = thrower.st.layers.remote === 'failed';
+        const futureHost = make({ load: async () => ({ v: 9, earned: 1 }), save: async () => { writes.push('future'); } }); futureHost.st.flush(); await wait(20);
+        out.futureHost = futureHost.st.layers.remote === 'failed' && !writes.includes('future');
+        // these test stores also listen to pagehide: silence them, or they would write on the next reload
+        for (const st of stores) { st.set = () => {}; st.flush = () => {}; }
+        try { if (saved === null) localStorage.removeItem('cite-perchee:sauvegarde'); else localStorage.setItem('cite-perchee:sauvegarde', saved); } catch {}
+        window.name = savedName;
+        return out;
+      })()`);
+      for (const [k, v] of Object.entries(r)) check(v === true, 'SaveStore:', k);
+    }
+    // a newer build's document in localStorage is never overwritten
+    // (this page must not write on its way out: its store is muted first)
+    await ev(`(() => { const st = __game.economy.save; st.flush(); st.set = () => {}; st.flush = () => {}; try { localStorage.setItem('cite-perchee:sauvegarde', JSON.stringify({ v: 7, earned: 4242 })); } catch {} })()`);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 180_000 });
+    await ev(`__game.start()`);
+    await frames(3);
+    await ev(`__game.giveCoins(5); __game.economy.save.flush()`);
+    const kept = await ev(`(() => { try { return JSON.parse(localStorage.getItem('cite-perchee:sauvegarde')).earned; } catch { return null; } })()`);
+    check(kept === 4242, 'a v7 save in localStorage is left alone', kept);
+    await ev(`__game.resetSave()`);
+    // localStorage refused: « Rejouer » (a reload) keeps the purse through window.name
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('treasure-test')) return;
+      const boom = () => { throw new DOMException('denied', 'SecurityError'); };
+      try { Object.defineProperty(window, 'localStorage', { get: boom, configurable: true }); } catch {}
+      if (sessionStorage.getItem('treasure-test') === 'both') {
+        try { Object.defineProperty(window, 'name', { get: boom, set: boom, configurable: true }); } catch {}
+      }
+    });
+    await ev(`sessionStorage.setItem('treasure-test', 'local'); window.name = ''`);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 180_000 });
+    await ev(`__game.start()`);
+    await frames(3);
+    let s = await ev(`__game.wallet()`);
+    const refused = s.save.local === false;
+    await ev(`__game.giveCoins(42); __game.buy('sillage:or'); __game.economy.save.flush()`);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 180_000 });
+    await ev(`__game.start()`);
+    await frames(3);
+    s = await ev(`__game.wallet()`);
+    check(refused && s.coins === 22 && s.sillage === 'or' && s.save.session === true, 'localStorage refused → the purse survives « Rejouer » via window.name', JSON.stringify({ refused, coins: s.coins, sillage: s.sillage, layers: s.save }));
+    // both refused: nothing persists, the game plays and pays
+    await ev(`sessionStorage.setItem('treasure-test', 'both')`);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 180_000 });
+    await ev(`__game.start()`);
+    await frames(3);
+    await ev(`__game.openChest('k_bienvenue'); __game.giveCoins(30); __game.buy('pouvoir:boussole'); __game.economy.save.flush()`);
+    await frames(20);
+    s = await ev(`__game.wallet()`);
+    check(s.coins === 10 && s.powers.includes('boussole') && s.save.local === false && s.save.session === false, 'localStorage and window.name refused → still earns, buys, wears', JSON.stringify({ coins: s.coins, layers: s.save }));
+    await ev(`sessionStorage.removeItem('treasure-test')`);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 180_000 });
+    await ev(`__game.start()`);
+    await ev(`__game.resetSave(); window.name = ''`);
   }
 
   log(bad ? `treasure: ${bad} PROBLEM(S)` : 'treasure: all ok');

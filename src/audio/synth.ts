@@ -127,6 +127,10 @@ export class Synth {
   // ---------------------------------------------------------------- building blocks
   private tone(type: OscillatorType, f0: number, f1: number, when: number, dur: number, peak: number, attack = 0.005, echo = 0, dest?: AudioNode): void {
     const ac = this.ac, t = ac.currentTime + when;
+    // Partials above ~16 kHz are inaudible to most and outside the oscillator's range near Nyquist: skip them.
+    const top = Math.min(16000, ac.sampleRate * 0.45);
+    if (f0 > top) return;
+    f1 = Math.min(f1, top);
     const o = ac.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(f0, t);
@@ -280,6 +284,157 @@ export class Synth {
     for (let i = 0; i < crackles; i++) {
       this.puff('highpass', 3500 + Math.random() * 3000, 6000, 0.7, when + 0.18 + Math.random() * 0.75, 0.035, 0.05 * loud * (0.4 + Math.random() * 0.6), 0.003);
     }
+  }
+
+  // ---------------------------------------------------------------- treasure & shop (docs/design/boutique.md § 9)
+  /** « Chant du coffre »: a soft two-note music box; `loud` 0..1 (distance). One call = one phrase. */
+  chestSong(loud: number, when = 0): void {
+    const k = Math.max(0, Math.min(1, loud));
+    if (k < 0.02) return;
+    const box = (f: number, w: number, p: number) => {
+      this.tone('sine', f, f, when + w, 0.9, p, 0.003, 0.25);
+      this.tone('sine', f * 4.01, f * 4.01, when + w, 0.12, p * 0.18, 0.002);
+      this.tone('triangle', f * 2, f * 2, when + w, 0.35, p * 0.12, 0.003);
+    };
+    box(degree(12), 0, 0.05 * k);
+    box(degree(14), 0.22, 0.042 * k);
+  }
+
+  /** The wooden chatter of a chest that wants to be opened; `loud` 0..1. */
+  rattle(loud: number, when = 0): void {
+    const k = Math.max(0, Math.min(1, loud));
+    for (let i = 0; i < 5; i++) {
+      const w = when + i * 0.055 + Math.random() * 0.015;
+      this.puff('bandpass', 1100 + Math.random() * 500, 700, 4, w, 0.045, 0.07 * k, 0.002, 1);
+      this.tone('triangle', 240 + Math.random() * 60, 180, w, 0.05, 0.03 * k, 0.002);
+    }
+  }
+
+  /** Touch: the latch gives (« clac ») and a rising whine announces the pop. */
+  latch(when = 0): void {
+    this.puff('bandpass', 2600, 1400, 3, when, 0.05, 0.16, 0.001);
+    this.tone('square', 190, 120, when, 0.06, 0.035, 0.002);
+    this.tone('sine', 330, 990, when + 0.03, 0.24, 0.035, 0.18);
+  }
+
+  /** The lid pops, then « ta-da »: 3 / 5 / 8 notes by tier; the royal chest adds a short fanfare. */
+  chestPop(tier: 'bois' | 'dore' | 'royal', when = 0): void {
+    this.tone('sine', 520, 140, when, 0.12, 0.22, 0.002);
+    this.puff('lowpass', 2400, 300, 0.7, when, 0.16, 0.2, 0.002, 1);
+    this.puff('highpass', 6000, 9000, 0.6, when + 0.02, 0.4, 0.045, 0.01);
+    const notes = tier === 'royal' ? [0, 2, 4, 5, 7, 9, 10, 12] : tier === 'dore' ? [0, 2, 4, 5, 7] : [2, 4, 7];
+    const base = tier === 'bois' ? 5 : 3;
+    notes.forEach((d, i) => this.bell(degree(base + d), when + 0.06 + i * 0.065, i === notes.length - 1 ? 0.12 : 0.08, i === notes.length - 1 ? 1.6 : 0.7, 0.35));
+    if (tier === 'royal') {
+      const t0 = when + 0.08 + notes.length * 0.065;
+      this.brass(semi(7), t0, 0.12, 0.05);
+      this.brass(semi(12), t0 + 0.13, 0.7, 0.06);
+      this.brass(semi(16), t0 + 0.13, 0.7, 0.04);
+    }
+  }
+
+  /** One coin reaches the hero: a bright « ding », `step` climbs the pentatonic. */
+  coinDing(step: number, when = 0): void {
+    const f = degree(6 + Math.min(step, 10));
+    this.tone('sine', f, f, when, 0.32, 0.07, 0.002, 0.2);
+    this.tone('sine', f * 2.76, f * 2.76, when, 0.12, 0.025, 0.001);
+    this.tone('sine', f * 5.4, f * 5.4, when, 0.05, 0.012, 0.001);
+  }
+
+  /** The last coin of a fountain: a small chord. */
+  coinChord(when = 0): void {
+    [0, 4, 7, 12].forEach((d, i) => this.bell(degree(12 + [0, 2, 4, 5][i]), when + i * 0.03, 0.06, 1.3, 0.4));
+  }
+
+  /** A loose coin: « ting », one step higher for each coin of the same trail. */
+  coinTing(step: number, when = 0): void {
+    const f = degree(8 + Math.min(step, 9));
+    this.tone('sine', f, f, when, 0.4, 0.08, 0.002, 0.3);
+    this.tone('sine', f * 3.0, f * 3.0, when, 0.1, 0.02, 0.001);
+  }
+
+  /** A balloon pops and its confetti rustle down. */
+  balloonPop(when = 0): void {
+    this.puff('lowpass', 3000, 200, 0.8, when, 0.12, 0.3, 0.001, 0);
+    this.tone('sine', 300, 70, when, 0.12, 0.18, 0.002);
+    this.puff('highpass', 4000, 3000, 0.4, when + 0.08, 1.2, 0.025, 0.2);
+  }
+
+  /** Madame Chouette: « hou-hou ». */
+  hoot(when = 0): void {
+    const ac = this.ac;
+    for (const [w, f0, f1, dur] of [[0, 430, 405, 0.26], [0.36, 455, 380, 0.42]] as const) {
+      const t = ac.currentTime + when + w;
+      const o = ac.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f0 * 0.9, t);
+      o.frequency.exponentialRampToValueAtTime(f0, t + 0.05);
+      o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      const vib = ac.createOscillator(); vib.frequency.value = 6;
+      const depth = ac.createGain(); depth.gain.value = 6;
+      vib.connect(depth).connect(o.frequency);
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(lp).connect(g).connect(this.bus);
+      const send = ac.createGain(); send.gain.value = 0.25; g.connect(send).connect(this.echo);
+      o.start(t); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+    }
+  }
+
+  /** The shop door bell (shop screen opens). */
+  shopBell(when = 0): void {
+    for (let i = 0; i < 3; i++) {
+      this.bell(degree(15), when + i * 0.09, 0.06 - i * 0.012, 0.9, 0.3);
+      this.bell(degree(17), when + 0.045 + i * 0.09, 0.045 - i * 0.01, 0.9, 0.3);
+    }
+  }
+
+  /** Closing chime (shop screen closes). */
+  shopClose(when = 0): void {
+    this.bell(degree(14), when, 0.06, 0.8);
+    this.bell(degree(11), when + 0.12, 0.06, 1.1);
+  }
+
+  /** Trying something on: a soft tick. */
+  tick(when = 0): void {
+    this.tone('sine', 1900, 1500, when, 0.05, 0.04, 0.002);
+    this.puff('highpass', 5000, 7000, 1, when, 0.03, 0.03, 0.001);
+  }
+
+  /** Wearing it: a cloth swish. */
+  swish(when = 0): void {
+    this.puff('bandpass', 700, 2600, 1.4, when, 0.22, 0.12, 0.07);
+    this.puff('bandpass', 2400, 900, 1.4, when + 0.12, 0.16, 0.06, 0.03);
+  }
+
+  /** Bought! Ka-ching and a rising sparkle. */
+  kaching(when = 0): void {
+    this.puff('bandpass', 3800, 2600, 2, when, 0.06, 0.12, 0.001);
+    this.tone('square', 1320, 1320, when + 0.05, 0.08, 0.02, 0.002);
+    this.bell(degree(17), when + 0.07, 0.09, 1.2, 0.35);
+    this.bell(degree(19), when + 0.12, 0.08, 1.4, 0.35);
+    for (let i = 0; i < 6; i++) this.tone('sine', degree(12 + i * 2), degree(12 + i * 2), when + 0.2 + i * 0.045, 0.25, 0.03, 0.002, 0.4);
+  }
+
+  /** Not enough coins: a soft low « bop », never a buzzer. */
+  bop(when = 0): void {
+    this.tone('sine', 240, 170, when, 0.16, 0.12, 0.01);
+    this.tone('triangle', 120, 95, when, 0.14, 0.04, 0.01);
+  }
+
+  /** « Double saut »: the jump, a fourth higher, with a little puff of cloud. */
+  airJump(when = 0): void {
+    this.tone('sine', 333, 627, when, 0.12, 0.06, 0.01);
+    this.puff('bandpass', 900, 2200, 0.8, when, 0.18, 0.05, 0.03);
+  }
+
+  /** A saved game was found (host store): two-note twinkle. */
+  twinkle(when = 0): void {
+    this.bell(degree(14), when, 0.06, 0.9, 0.4);
+    this.bell(degree(17), when + 0.11, 0.06, 1.2, 0.4);
   }
 
   /** Rocket leaving the ground. */
