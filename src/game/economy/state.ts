@@ -3,8 +3,10 @@
  * Purse, chests of this run, owned items, equipped loadout, shop flags — and nothing visual.
  * Created by main.ts BEFORE any module's init, so every module can read it and subscribe to its events at once.
  *
- * v0 written by the lead with the contract (complete for the wallet rules of the spec).
- * OWNER FROM HERE: the « economie » builder.
+ * Rules: every method is safe at any time and never throws; each one saves (through the SaveStore, urgently after a
+ * purchase) and emits its event. `inFlight` is the one field written from outside (game/economy: coins still flying
+ * toward the hero), so the HUD can tick up as they land. Unknown ids from an old or hand-edited save are dropped.
+ * Owner: the « economie » builder.
  */
 import * as THREE from 'three/webgpu';
 import { CATALOGUE, DEFAULT_SILLAGE, DEFAULT_VOILE, STARTER_ITEMS, isItemId, itemById, type ItemId, type PowerId, type SillageId, type VoileId } from '../../core/catalogue';
