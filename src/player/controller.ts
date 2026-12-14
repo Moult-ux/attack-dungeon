@@ -6,6 +6,8 @@
  *   ceilings; the feet are placed by ground probes (centre ray + a ring of rays for ledge support). Standing
  *   still therefore never touches the solver (no jitter), small ledges are walked over, steep rock is slid off.
  * - Running, variable-height jump with coyote time and buffering, air control, glider, updrafts, kill plane.
+ * - Shop powers through `mods` (the same object as `ctx.economy.loadout.mods`, read live every step): run speed and
+ *   glide sink multipliers, and extra jumps in the air (« Double saut », docs/design/boutique.md § 5).
  */
 import * as THREE from 'three/webgpu';
 import type { EventBus, RayHit } from '../core/types';
@@ -29,6 +31,11 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 const RING = 6;
 const RING_R = 0.27;
 const TAU = Math.PI * 2;
+/** Take-off speed of a jump in the air, relative to a ground jump. */
+const AIR_JUMP_FACTOR = 0.92;
+
+/** Movement modifiers of the active powers (`Loadout.mods`). Neutral: 1, 1, 0. */
+export interface MoveMods { runSpeed: number; glideSink: number; airJumps: number }
 
 export const wrapAngle = (a: number) => a - TAU * Math.floor((a + Math.PI) / TAU);
 
@@ -60,8 +67,15 @@ export class PlayerController {
 
   // ---- one-shot signals for the visuals (cleared by the module every frame)
   justJumped = false;
+  /** The jump of this frame was taken in the air (« Double saut »). */
+  justAirJumped = false;
   justLanded = 0;
   justOpened = false;
+
+  /** Active powers. The player module points this at `ctx.economy.loadout.mods` (mutated in place by the economy). */
+  mods: MoveMods = { runSpeed: 1, glideSink: 1, airJumps: 0 };
+  /** Air jumps used since the feet last touched the ground (or the last updraft). */
+  private airJumpsUsed = 0;
 
   private readonly prevPos = new THREE.Vector3();
   private prevYaw = 0;
@@ -111,6 +125,7 @@ export class PlayerController {
     this.airTime = 0; this.groundTime = 0;
     this.dead = false;
     this.updraft = null; this.inUpdraft = false;
+    this.airJumpsUsed = 0;
     this.groundNormal.set(0, 1, 0);
     this.warpCount++;
     // Settle on the ground right away when there is some just below (spawn points sit exactly on it).
@@ -131,6 +146,23 @@ export class PlayerController {
     else yaw = Math.atan2(this.level.islands[0].x - x, this.level.islands[0].z - z);
     this.teleport(this.a.set(x, y + 0.05, z), yaw);
     this.events.emit('player:respawn', { island: isl.id });
+  }
+
+  /**
+   * Move the body without a warp (no camera snap, no trail reset): the fitting room of the shop puts the hero on the
+   * rug centre this way. Velocity, glider and jump state are cleared; the feet settle on the ground below if any.
+   */
+  place(p: THREE.Vector3, yaw: number): void {
+    this.pos.copy(p); this.prevPos.copy(p); this.renderPos.copy(p);
+    this.vel.set(0, 0, 0);
+    this.yaw = this.prevYaw = this.renderYaw = yaw;
+    this.setGliding(false);
+    this.jumping = false; this.coyote = 0; this.buffer = 0; this.acc = 0; this.turnRate = 0;
+    this.airJumpsUsed = 0;
+    if (this.probeGround(0.6) && this.gY >= this.pos.y - 0.6) {
+      this.pos.y = this.prevPos.y = this.renderPos.y = this.gY;
+      this.grounded = true; this.groundNormal.copy(this.gNormal);
+    }
   }
 
   /** Advance by a frame's worth of time. */
@@ -174,9 +206,11 @@ export class PlayerController {
     const held = enabled && input.jumpHeld;
     const pressed = enabled && input.jumpPressed;
     input.jumpPressed = false;
+    const mods = this.mods;
+    const runSpeed = T.runSpeed * mods.runSpeed, glideSink = T.glideSink * mods.glideSink;
 
     // ---------------------------------------------------------------- timers
-    if (this.grounded) { this.coyote = T.coyote; this.groundTime += dt; this.airTime = 0; }
+    if (this.grounded) { this.coyote = T.coyote; this.groundTime += dt; this.airTime = 0; this.airJumpsUsed = 0; }
     else { this.coyote = Math.max(0, this.coyote - dt); this.airTime += dt; this.groundTime = 0; }
     this.buffer = Math.max(0, this.buffer - dt);
     if (held) this.holdTime += dt; else { this.holdTime = 0; this.suppressHold = false; }
@@ -188,6 +222,7 @@ export class PlayerController {
       // Bobbing at the top of a column leaves and re-enters it twice a second: announce a column once per visit.
       if (up !== this.lastAnnounced || this.sinceUpdraftEvent > 4) this.events.emit('player:updraft', { id: up.id });
       this.lastAnnounced = up; this.sinceUpdraftEvent = 0;
+      this.airJumpsUsed = 0; // a column of air refills the « Double saut »
       if (!this.gliding) this.openGlider(false);
     }
     this.updraft = up; this.inUpdraft = !!up;
@@ -206,7 +241,15 @@ export class PlayerController {
         // About to touch down (within the buffer time)? Then this press is a buffered jump, not a glider toggle.
         const reach = Math.min(-this.vel.y * T.buffer + 0.15, T.tapJumpClearance);
         if (this.vel.y < 0 && this.clearance(reach) < reach) { this.buffer = T.buffer; this.suppressHold = true; }
-        else this.openGlider(true);
+        else if (this.airJumpsUsed < mods.airJumps && !up) {
+          // « Double saut »: the press is a second jump instead of opening the wing (variable height as usual;
+          // keeping the button held afterwards opens the wing through hold-to-glide).
+          this.airJumpsUsed++;
+          this.vel.y = JUMP_SPEED * AIR_JUMP_FACTOR;
+          this.jumping = true; this.suppressHold = false;
+          this.justJumped = true; this.justAirJumped = true;
+          this.events.emit('player:jump', { air: true });
+        } else this.openGlider(true);
       }
     }
     if (this.buffer > 0 && (this.grounded || this.coyote > 0) && !up) {
@@ -234,7 +277,7 @@ export class PlayerController {
     const vyBefore = v.y;
     if (this.grounded) {
       const accel = mag > 0 ? (v.x * mx + v.z * mz < 0 ? T.groundTurnAccel : T.groundAccel) : T.groundDecel;
-      this.approachHorizontal(mx * T.runSpeed, mz * T.runSpeed, accel * dt);
+      this.approachHorizontal(mx * runSpeed, mz * runSpeed, accel * dt);
       v.y = 0;
       if (mag > 0) this.turnToward(Math.atan2(mx, mz), T.turnRate, dt);
       this.turnRate = 0;
@@ -252,7 +295,7 @@ export class PlayerController {
         // Lift, fading out near the top of the column so the exit is smooth.
         const top = up.base[1] + up.height;
         const fade = THREE.MathUtils.smoothstep(top - this.pos.y, 0, 4);
-        const target = THREE.MathUtils.lerp(-T.glideSink, up.strength, fade);
+        const target = THREE.MathUtils.lerp(-glideSink, up.strength, fade);
         v.y += (target - v.y) * (1 - Math.exp(-T.updraftEase * dt));
       } else {
         // The stick is both rudder and throttle: push to fly that way at full speed, release to float down gently.
@@ -268,15 +311,15 @@ export class PlayerController {
         this.glideSpeed = s < target ? Math.min(target, s + T.glideAccel * dt) : Math.max(target, s - T.glideBrake * dt);
         v.x = Math.sin(this.yaw) * this.glideSpeed; v.z = Math.cos(this.yaw) * this.glideSpeed;
         if (v.y > 0) v.y -= T.gravityUp * dt;
-        else if (v.y > -T.glideSink) v.y = Math.max(-T.glideSink, v.y - 14 * dt);
-        else v.y += (-T.glideSink - v.y) * (1 - Math.exp(-6 * dt));
+        else if (v.y > -glideSink) v.y = Math.max(-glideSink, v.y - 14 * dt);
+        else v.y += (-glideSink - v.y) * (1 - Math.exp(-6 * dt));
       }
     } else {
       // Free fall / jump: air control. Momentum above run speed (after closing the glider) bleeds off slowly.
       const sp = Math.hypot(v.x, v.z);
       if (mag > 0) {
         const along = (v.x * mx + v.z * mz) / (mag || 1);
-        const target = Math.max(T.runSpeed * mag, along > T.runSpeed ? sp - 5 * dt : 0);
+        const target = Math.max(runSpeed * mag, along > runSpeed ? sp - 5 * dt : 0);
         this.approachHorizontal((mx / mag) * target, (mz / mag) * target, (this.sliding ? 0.35 : 1) * T.airAccel * dt);
         this.turnToward(Math.atan2(mx, mz), T.turnRate * 0.7, dt);
       } else this.approachHorizontal(0, 0, T.airDrag * dt);
