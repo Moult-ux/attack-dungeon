@@ -73,7 +73,7 @@ export function hintHtml(id: HintId, device: Device): string {
       if (inputBridge.pointerLocked || inputBridge.lockRefused) return `${ico(mouseIcon)}<span><b>Clique</b> ou appuie sur ${key('F')} pour attaquer</span>`;
       return `${key('F')}<span>pour <b>attaquer</b> les zombies</span>`;
     case 'weapons':
-      if (device === 'touch') return `${ico(weaponIcon('epee'))}<span><b>Touche une arme</b> en bas pour la prendre en main</span>`;
+      if (device === 'touch') return `${ico(weaponIcon('epee'))}<span><b>Touche une arme</b> de la barre pour la prendre en main</span>`;
       if (device === 'gamepad') return `${ico(padButtonIcon('LB', '#d8dcff'))}<span>${'<b>LB</b> / <b>RB</b>'} pour changer d’arme</span>`;
       return `<span class="cp-hint-keys">${key('1')}…${key('5')}</span><span>ou ${key(inputBridge.keyLabels.cycle)} / la <b>molette</b> pour changer d’arme</span>`;
   }

@@ -62,7 +62,7 @@
 .cp-monde-zombies .cp-crystals, .cp-monde-zombies .cp-timer { display: none; }
 .cp-monde-zombies .cp-toast { top: calc(var(--st) + 8.6em); }
 .cp-monde-zombies .cp-toast-main { font-size: 1.7em; }
-.cp-monde-zombies .cp-hint { bottom: calc(var(--sb) + 7.4em); }
+.cp-monde-zombies .cp-hint { bottom: calc(var(--sb) + 6.1em); }
 .cp-monde-zombies.cp-dev-touch .cp-hint { bottom: calc(var(--sb) + 1.2em); }
 .cz-banner-on .cp-toast { opacity: 0 !important; }
 /* title: the zombie logo's moon and bats */
@@ -126,7 +126,7 @@
 /* cache hint: an arrow toward the nearest weapon not found (+ its riddle while calm) */
 .cz-cache {
   position: absolute; left: 50%; top: calc(var(--st) + 5.5em); transform: translate(-50%, -.6em) scale(.94); opacity: 0;
-  display: flex; align-items: center; gap: .5em; max-width: min(90vw, 30em); padding: .26em .9em .3em .35em; border-radius: 1.3em; box-sizing: border-box;
+  display: flex; align-items: center; gap: .5em; width: max-content; max-width: min(90vw, 30em); padding: .26em .9em .3em .35em; border-radius: 1.3em; box-sizing: border-box;
   font-size: .86em; font-weight: 700; text-shadow: 0 .08em 0 rgba(18,16,60,.65);
   background: linear-gradient(180deg, rgba(60,40,120,.72), rgba(30,20,80,.8)); border: .15em solid var(--ink);
   box-shadow: inset 0 .12em 0 rgba(255,255,255,.25), 0 .2em 0 rgba(18,16,60,.4);
@@ -213,7 +213,8 @@
 
 /* ------------------------------------------------------------------ touch layout (zombie world) */
 /* phones: the weapon bar sits above the attack / jump buttons */
-.cp-monde-zombies.cp-dev-touch .cz-weapons { left: auto; right: calc(var(--sr) + 1.2em); bottom: calc(var(--sb) + 10.6em); transform: none; font-size: .86em; }
+.cp-monde-zombies.cp-dev-touch .cz-weapons { left: auto; right: calc(var(--sr) + 1.2em); bottom: calc(var(--sb) + 12.6em); transform: none; font-size: .86em; }
+/* (the offsets above are in the bar's own, smaller em) */
 .cp-monde-zombies.cp-dev-touch .cp-hud:not(.show) .cz-weapons { transform: translateX(150%); }
 
 /* ------------------------------------------------------------------ layout variants */
@@ -244,14 +245,16 @@
   .cp-world-name { font-size: .86em; }
   .cp-title-top { margin-bottom: 0; }
   .cz-hearts { left: calc(var(--sl) + .7em); top: calc(var(--st) + .9em); font-size: .86em; }
-  .cz-wave { top: calc(var(--st) + 4.6em); font-size: .92em; }
-  .cz-cache { top: calc(var(--st) + 8.7em); max-width: 92vw; }
-  .cp-monde-zombies .cp-toast { top: calc(var(--st) + 12em); }
+  /* second row, on the right (the purse is on the left of that row) */
+  .cz-wave { left: auto; right: calc(var(--sr) + .7em); top: calc(var(--st) + 5.1em); transform: none; font-size: .9em; }
+  .cp-hud:not(.show) .cz-wave { transform: translateX(140%); }
+  .cz-cache { top: calc(var(--st) + 10.2em); max-width: 92vw; }
+  .cp-monde-zombies .cp-toast { top: calc(var(--st) + 12.6em); }
   .cp-monde-zombies .cp-purse { top: calc(var(--st) + 4.5em); }
   .cz-banner { top: 27%; }
   .cz-banner .cz-banner-title { height: 2.7em; }
-  .cp-monde-zombies.cp-dev-touch .cz-weapons { right: 0; left: 0; margin: 0 auto; width: max-content; bottom: calc(var(--sb) + 13.6em); }
-  .cp-monde-zombies .cp-hint, .cp-monde-zombies.cp-dev-touch .cp-hint { bottom: calc(var(--sb) + 18.4em); }
+  .cp-monde-zombies.cp-dev-touch .cz-weapons { right: 0; left: 0; margin: 0 auto; width: max-content; bottom: calc(var(--sb) + 16.6em); }
+  .cp-monde-zombies .cp-hint, .cp-monde-zombies.cp-dev-touch .cp-hint { bottom: calc(var(--sb) + 19.2em); }
   .cz-end-stats .cp-stat { flex-direction: column; text-align: center; gap: .2em; }
   /* four chips: two by two, and the title block lifted a little to keep the hero plate free */
   .cp-monde-zombies .cp-title { padding-bottom: calc(var(--sb) + 8.9em); }
@@ -267,3 +270,5 @@
 @media (prefers-reduced-motion: reduce) {
   .cz-hearts .cz-heart > .cp-zico, .cz-wave-sub, .cz-low .cz-hurt, .cp-worlds { animation: none !important; }
 }
+/* the end card owns the screen: the pause button would do nothing there */
+.cp-monde-zombies.cp-win-open .cp-pause-btn { opacity: 0; pointer-events: none; transition: opacity .3s; }

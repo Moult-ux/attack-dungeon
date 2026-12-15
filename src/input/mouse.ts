@@ -90,9 +90,10 @@ export function createMouse(ctx: GameContext, isActive: () => boolean): MouseSou
 
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
-    // Chorded presses (left pressed while another button is held) arrive as moves.
-    if ((e.buttons & 1) === 0) { stopAttack(); grabbing = false; }
-    else if (!src.attack && !grabbing && isActive() && (inputBridge.pointerLocked || inputBridge.lockRefused)) startAttack();
+    // Chorded presses / releases (left pressed or released while another button stays held) arrive as moves. A move
+    // with no button at all says nothing (some browsers report 0 while captured); the release comes as a pointerup.
+    if (e.buttons !== 0 && (e.buttons & 1) === 0) { stopAttack(); grabbing = false; }
+    else if ((e.buttons & 1) !== 0 && !src.attack && !grabbing && isActive() && (inputBridge.pointerLocked || inputBridge.lockRefused)) startAttack();
     if (!isActive()) return;
     const locked = inputBridge.pointerLocked;
     if (!locked && !(e.pointerId === dragId && e.buttons !== 0)) return;

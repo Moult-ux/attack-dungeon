@@ -28,7 +28,8 @@ let rotateEl: HTMLElement;
 // « La Nuit des Zombies » only (null in the Cité).
 let zhud: ZombieHud | null = null;
 let zend: ZombieEnd | null = null;
-let runStartEarned = 0;
+/** Pièces earned at night in this run (reason 'zombie': defeated zombies, wave bonuses, the dawn prize). */
+let nightCoins = 0;
 let endTimer = 0, endPhase = '', endTime = 0;
 
 let started = false;
@@ -132,7 +133,7 @@ export const uiModule: GameModule = {
           root.classList.remove('cp-win-open');
           zhud?.reset();
           ctx.zombies?.restart();
-          runStartEarned = ctx.economy.earned;
+          nightCoins = 0;
           inputBridge.blocked = pause.isOpen;
           // The tap on the button is the user gesture: capture the mouse again for desktop players.
           if (ctx.input.lastDevice === 'keyboard') inputBridge.requestPointerLock();
@@ -140,6 +141,7 @@ export const uiModule: GameModule = {
         home: () => goToWorld(ctx, 'cite'),
       });
       root.appendChild(zend.el);
+      ctx.events.on('coins:changed', (e) => { if (e.reason === 'zombie' && e.delta > 0) nightCoins += e.delta; });
     }
 
     // Purse, « Boutique » prompt and shop screen (src/ui/shop/). The shop is not a pause: the world keeps living.
@@ -170,7 +172,7 @@ export const uiModule: GameModule = {
       lastIsland = ctx.player.lastIsland;
       visited.add(lastIsland);
       const island = ctx.level.islands.find((i) => i.id === lastIsland);
-      runStartEarned = ctx.economy.earned;
+      nightCoins = 0;
       const objective = zombieWorld ? 'Survis jusqu’à l’aube !' : `Retrouve les ${ctx.game.total} cristaux`;
       window.setTimeout(() => hud.toast(island ? island.name : 'Objectif', objective, 4200), 500);
     });
@@ -274,7 +276,7 @@ export const uiModule: GameModule = {
             inputBridge.exitPointerLock();
             root.classList.add('cp-win-open');
             zend!.open(endPhase as 'won' | 'lost', {
-              defeated: z.defeated, time: endTime, coins: ctx.economy.earned - runStartEarned,
+              defeated: z.defeated, time: endTime, coins: nightCoins,
               weapons: z.weapons, wave: z.wave, waves: z.waves,
             });
           }, phase === 'won' ? 3600 : 1400);
