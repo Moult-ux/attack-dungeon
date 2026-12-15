@@ -66,6 +66,19 @@ export const sfx = {
 };
 
 /**
+ * « La Nuit des Zombies »: the sounds src/zombies triggers itself (the rest follow its events, see init()).
+ * Safe to call at any time.
+ */
+export const zsfx = {
+  /** A groan; `kind` 0 normal · 1 rapide · 2 costaud, `loud` 0..1 (distance). */
+  groan(kind: number, loud: number): void { if (live()) try { synth!.groan(kind, loud); } catch { /* ignore */ } },
+  /** A bolt hits (fire = false) or a fireball bursts (fire = true). */
+  impact(fire: boolean): void { if (live()) try { synth!.impact(fire); } catch { /* ignore */ } },
+  /** A coin of a defeated zombie reaches the hero: « ding », `step` climbs while they keep coming. */
+  coin(step: number): void { if (live()) try { synth!.coinDing(step); } catch { /* ignore */ } },
+};
+
+/**
  * « Chant du coffre » (closed chest within 14 m: a music box every 2.5 s, louder when closer — heard through walls)
  * and the rattle (within 3 m, in time with the chest's visible hops: same phase as economy/chests.ts). Polled with
  * the ambience, ten times a second; one voice.
@@ -170,6 +183,30 @@ export const audioModule: GameModule = {
     ev.on('shop:bought', () => play((s) => s.kaching()));
     ev.on('shop:refused', () => play((s) => s.bop()));
     ev.on('save:merged', () => play((s) => s.twinkle()));
+
+    // --- « La Nuit des Zombies » (these events are only emitted there)
+    if (ctx.world === 'zombies') {
+      const MELEE = { poings: 0, epee: 1, hache: 2 } as const;
+      ev.on('player:attack', (e) => play((s) => {
+        if (e.weapon === 'arbalete') s.crossbow();
+        else if (e.weapon === 'baton') s.fireball();
+        else s.swing(MELEE[e.weapon]);
+      }));
+      ev.on('zombie:hit', (e) => play((s) => s.zombieHit(e.weapon === 'hache' || e.weapon === 'baton')));
+      // the pop comes at the end of the defeated zombie's spin (src/zombies/horde.ts: 0.5 s)
+      ev.on('zombie:defeated', () => play((s) => s.zombiePop(0.5)));
+      ev.on('zombie:spawn', (e) => play((s) => {
+        const d = e.position.distanceTo(ctx.player.position);
+        s.zombieSpawn(e.from === 'tombe' ? 0 : e.from === 'citrouille' ? 1 : 2, 1 - d / 40);
+      }));
+      ev.on('player:hurt', () => play((s) => s.hurt()));
+      ev.on('player:heal', () => play((s) => s.heal()));
+      ev.on('weapon:found', () => play((s) => s.weaponFound()));
+      ev.on('zombies:wave', (e) => play((s) => s.horn(e.wave === e.waves)));
+      ev.on('zombies:cleared', (e) => { if (e.next !== null) play((s) => s.cleared()); });
+      ev.on('zombies:won', () => play((s) => s.dawn(0.2)));
+      ev.on('zombies:lost', () => play((s) => s.sadTrombone(0.3)));
+    }
   },
 
   update(dt: number, ctx: GameContext) {
@@ -199,6 +236,8 @@ export const audioModule: GameModule = {
       if (birdTimer <= 0) {
         birdTimer = 4 + Math.random() * 9;
         if (!muted && ctx.player.grounded && ctx.env.timeOfDay < 0.8) synth.chirp();
+        // the zombie night: crickets in the grass while it is dark
+        else if (!muted && ctx.world === 'zombies' && ctx.env.timeOfDay > 0.6) { synth.cricket(); synth.cricket(0.35); }
       }
     } catch { /* never let audio break the frame */ }
   },
