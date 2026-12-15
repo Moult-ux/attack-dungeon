@@ -43,6 +43,8 @@ import * as THREE from 'three/webgpu';
 import type { GameContext, GameModule, WeaponKey, ZombieGameState, ZombieKind } from '../core/types';
 import type { ZombieSpawn } from '../core/level';
 import { WEAPONS } from '../core/weapons';
+import { Circles, Pillars } from '../game/auras';
+import { createUpdrafts } from '../game/updrafts';
 import { zsfx } from '../audio';
 import { combat } from '../player/combat';
 import { loadWeaponModels, type WeaponModels } from '../player/weapon';
@@ -368,6 +370,13 @@ export const zombiesModule: GameModule = {
     game.total = 0;
     ctx.zombies = state;
     ctx.env.timeOfDay = ctx.env.timeOfDayTarget = 1;
+
+    // The updraft beside the watchtower: same column of wind as in the Cité (drawn by game/updrafts.ts).
+    if (ctx.level.updrafts.length) {
+      const pillars = new Pillars(ctx.level.updrafts.length), circles = new Circles(ctx.level.updrafts.length);
+      createUpdrafts(ctx, pillars, circles);
+      ctx.scene.add(pillars.mesh, circles.mesh);
+    }
 
     look = new ZombieLook(ctx.scene);
     fx = new ZombieFx(ctx.scene);

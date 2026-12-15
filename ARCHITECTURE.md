@@ -127,6 +127,15 @@ Full design, tables and test plan: **`docs/design/boutique.md`**. The short vers
 - **Budget of the whole feature**: ≤ 12 draw calls and ≤ 25 k triangles on screen, no per-frame allocation, nothing
   new casting shadows on the low tier. Chest and coin signals stay weaker than crystal signals: **no light pillar**.
 
+## Worlds: « La Cité Perchée » and « La Nuit des Zombies »
+One world per page (`src/core/worlds.ts`: `?monde=cite|zombies` → `localStorage['cite-perchee:monde']` → `cite`;
+switching reloads). `ctx.world` says which; `ctx.level` is `LEVEL` or `ZOMBIE_LEVEL` (`src/core/level-zombies.ts`).
+The zombie world runs `src/zombies/` in the slot of `game/` (waves, zombies, weapons, hearts, `ctx.zombies`); world/,
+city/, player/, ui/, input/, audio/ branch on `ctx.world`. Full design and test plan: **`docs/design/zombies.md`**.
+Weapons: `public/assets/zombies.glb` (built by `tools/build-zombies.mjs`). Tests: `zombies` (env `ZOMBIES_PARTS`),
+`zombies-map`, `zombies-hud`, `world-picker` (`--title`); world pictures: `node tools/world-cards.mjs`.
+In the zombie world `timeOfDay` 1 = deep night, 0 = sunrise. The purse, the items and the hero are shared.
+
 ## Conventions
 - Units: metres, Y up. Character ≈ 1.8 m (Le Fidèle 1.85 m, camera pivot 1.5 m). `yaw`: `object.rotation.y = yaw`, forward = (sin yaw, 0, cos yaw).
 - `ctx.env.timeOfDay` 0 → 1 (midday → golden hour ≈ 0.7 → dusk 1). `game/` writes `timeOfDayTarget`, `world/` eases and
