@@ -4,6 +4,7 @@
 //   garden : gardens → updraft u_garden → glide back to the citadel
 //   mage   : mage rock → updraft u_mage → glide back to the citadel
 //   mill   : spawn → bridge b_mill → mill island on foot
+//   (add `powers=all` to the params to run them with every shop power on)
 //   node tools/shot.mjs --script tools/scenarios/routes.mjs --out shots/integration/routes/x.png --size 640x360 --params "q=low&routes=bridge,stones&tag=gl"
 import { BOT } from './bot.mjs';
 
@@ -12,6 +13,9 @@ export default async ({ page, shot, ev, sleep, frames, info, log }) => {
   const tag = q.get('tag') ?? 'r';
   const routes = (q.get('routes') ?? 'bridge,mill,stones,garden,mage').split(',');
   await ev(BOT);
+  // `powers=all`: every shop power switched on (Bottes de vent, Plume de nuage, Double saut, Boussole) — the routes must
+  // still pass (docs/design/boutique.md: « scenarios must pass with all powers and with none »).
+  if (q.get('powers') === 'all') { await ev(`__game.unlockAll()`); log('powers', JSON.stringify(await ev(`__game.wallet().mods`))); }
   const L = await ev(`JSON.parse(JSON.stringify(__game.ctx.level))`);
   const isl = (id) => L.islands.find((i) => i.id === id);
   const run = async (label, plan, shots = []) => {
@@ -39,6 +43,9 @@ export default async ({ page, shot, ev, sleep, frames, info, log }) => {
       await tp(...L.spawn.position, L.spawn.yaw); await frames(3);
       const ok = await run(`${r}: citadel → ${to.id} on foot`, [
         `{ do: 'goto', name: 'plaza', x: ${b.from[0] * 0.42}, z: ${b.from[2] * 0.42 + 2}, tol: 1.2, timeout: 30 }`,
+        // toward the market bridge, the free lane north of the tavern (a straight line clips the stacked barrels at
+        // (12.5, -2.5) and the bot, which steers in 8 directions, can stay stuck against them)
+        ...(r === 'bridge' ? [`{ do: 'goto', name: 'lane', x: 12, z: -4.4, tol: 1, timeout: 30 }`] : []),
         `{ do: 'goto', name: 'bridge mouth', x: ${b.from[0]}, z: ${b.from[2]}, tol: 0.8, timeout: 30 }`,
         `{ do: 'goto', name: 'mid span', x: ${(b.from[0] + b.to[0]) / 2}, z: ${(b.from[2] + b.to[2]) / 2}, tol: 0.8, timeout: 30 }`,
         `{ do: 'goto', name: 'far mouth', x: ${b.to[0]}, z: ${b.to[2]}, tol: 0.8, timeout: 30 }`,
@@ -50,6 +57,7 @@ export default async ({ page, shot, ev, sleep, frames, info, log }) => {
         const ok2 = await run('bridge: market → citadel on foot (uphill)', [
           `{ do: 'goto', name: 'far mouth', x: ${b.to[0]}, z: ${b.to[2]}, tol: 0.8, timeout: 30 }`,
           `{ do: 'goto', name: 'bridge mouth', x: ${b.from[0]}, z: ${b.from[2]}, tol: 0.8, timeout: 40 }`,
+          `{ do: 'goto', name: 'lane', x: 12, z: -4.4, tol: 1, timeout: 30 }`,
           `{ do: 'goto', name: 'plaza', x: 8, z: 4, tol: 1.5, timeout: 30 }`,
         ]);
         const j = await info();

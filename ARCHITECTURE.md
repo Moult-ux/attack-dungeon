@@ -94,7 +94,9 @@ Full design, tables and test plan: **`docs/design/boutique.md`**. The short vers
   prompt, shop screen (calls `openShop` / `preview` / `buy` / `equip` / `setPower` / `closeShop`); city/: the stall,
   Madame Chouette, the rug, the nests (reads `level.shop`, `level.perches`, listens to `shop:*`); player/ (shared code
   only, never a hero directory): glider colours from `look.voile`, trails from `look.sillage`, `loadout.mods` in the
-  controller, the fitting-room pose and `level.shop.camera` while `shop.open`; audio/: one cue per event.
+  controller, the fitting-room pose and `level.shop.camera` while `shop.open`, `ctx.player.spinFitting(radians)` (the
+  shop screen's 3D area turns the posed hero with a drag); audio/: one cue per event. Ground chests are solid (one box
+  collider each, registered by game/economy, no bottom face); balloons are fly-through.
 - **The shop is not a pause.** While `ctx.economy.shop.open` the world keeps animating; ui/ blocks gameplay input,
   game/ stops `runTime`, player/ ignores the controller. `isGamePaused()` stays false. Interact = the on-screen
   button, **E**, gamepad **Y** (`inputBridge.onInteract`, set by ui/).
@@ -183,8 +185,13 @@ the treasure feature may spend 12 draw calls / 25 k triangles of it (see "Treasu
   `hero-swap` (runtime swaps on the ground / running / mid-glide / concurrent / through the studio: state kept, one
   hero in the scene, no GPU leak), `treasure` (every chest / coin / the rug / the shop cameras against the collision
   world, touch-to-open, 15 routes flown by the real controller, purse and shop rules, save across a reload;
-  `--params "shots=1&only=placement,pickup,routes,wallet"`). `bot.mjs` is the shared in-page keyboard bot. Run them after any change to level
-  data, colliders or the controller.
+  `--params "shots=1&only=placement,pickup,routes,wallet"`), `boutique` (the whole treasure loop through REAL input —
+  keyboard bot on desktop, CDP joystick and taps with `--device mobile` (touch walks only the last leg to each chest:
+  CDP round trips lag a few frames, too much for the 1 m lanes the keyboard run follows): three chests on foot and the needle under the
+  rope bridge, the prompt, buying and wearing one item of each kind with real taps, the Double saut, a glide with the
+  new sail, reload, « Rejouer », free roam, every chest paying what the spec says, a perfect run = 461 pièces; parts
+  `walk,shop,fly,reload,replay,chests,heroes,budget`). `routes` takes `powers=all` (every shop power on).
+  `bot.mjs` is the shared in-page keyboard bot. Run them after any change to level data, colliders or the controller.
 - `node tools/hero-sheet.mjs --hero <key> --out shots/<dir>/<name>.png [--backend webgl|webgpu] [--tod 0|0.7|1]`
   renders the character sheet of a hero in the studio: turnaround in the idle pose (face, ¾ face, profile, ¾ back,
   back) and a row of poses (running mid-stride, jumping, falling, gliding with the wing open, cheering), labelled,

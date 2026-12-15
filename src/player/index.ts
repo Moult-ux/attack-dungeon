@@ -213,6 +213,7 @@ export const playerModule: GameModule = {
     p.respawn = () => { ctrl.respawn(); sync(ctx); };
     p.heroes = HERO_LIST;
     p.setHero = (k) => setHero(k, ctx);
+    p.spinFitting = spinFittingRoom;
 
     (window as any).__player = {
       ctrl, rig, effects, studio, tune: TUNE, jumpSpeed: JUMP_SPEED,
@@ -246,6 +247,8 @@ export const playerModule: GameModule = {
       spinFittingRoom,
       /** 0 playing … 1 posed in the fitting room. */
       get fitting() { return fitK; },
+      /** Turntable angle in the fitting room (radians around `shop.fitting.yaw`). */
+      get fitSpin() { return fitSpin; },
       /** Set to a function to override `ctx.input` every frame (scripted play for screenshots). */
       autopilot: null as null | ((input: GameContext['input'], t: number) => void),
       /** Freeze the player module (physics, animation, camera) — lets a screenshot capture an exact instant. */

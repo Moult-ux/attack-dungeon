@@ -162,8 +162,9 @@ export const CATALOGUE: readonly Item[] = [
     id: 'sillage:or', kind: 'sillage', key: 'or', name: 'Sillage d’or', description: 'Deux rubans dorés qui scintillent.',
     price: 20, rarity: 'commun', source: 'boutique',
     style: {
-      head: [2.3, 1.55, 0.35], tail: [1.7, 0.85, 0.1], width: 1, length: 1, opacity: 1,
-      sparkle: { color: [2.8, 1.8, 0.35], rate: 7, life: 0.7, size: 0.16, gravity: 1.5, spread: 0.6 },
+      // (wider than the starter and more sparkles: at width 1 the gold read as two hairlines against the clouds)
+      head: [2.3, 1.55, 0.35], tail: [1.7, 0.85, 0.1], width: 1.4, length: 1.1, opacity: 1,
+      sparkle: { color: [2.8, 1.8, 0.35], rate: 11, life: 0.8, size: 0.22, gravity: 1.5, spread: 0.6 },
     },
   },
   {

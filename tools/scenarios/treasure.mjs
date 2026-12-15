@@ -29,17 +29,21 @@ export default async ({ page, shot, ev, sleep, frames, info, log }) => {
     const rep = await ev(`(() => {
       const ctx = __game.ctx, L = ctx.level, T = ctx.player.position.constructor;
       const ray = (x, y, z, dx, dy, dz, max) => { const h = ctx.collision.raycast(new T(x, y, z), new T(dx, dy, dz), max); return h ? h.distance : null; };
-      const ring = (x, y, z, max) => { let m = Infinity; for (let a = 0; a < 8; a++) { const d = ray(x, y, z, Math.cos(a * Math.PI / 4), 0, Math.sin(a * Math.PI / 4), max); if (d !== null) m = Math.min(m, d); } return m; };
+      const ring = (x, y, z, max, from = 0) => { let m = Infinity; for (let a = 0; a < 8; a++) { const cx = Math.cos(a * Math.PI / 4), cz = Math.sin(a * Math.PI / 4); const d = ray(x + cx * from, y, z + cz * from, cx, 0, cz, max); if (d !== null) m = Math.min(m, d + from); } return m; };
       const near = (p, list, get) => { let m = Infinity, id = ''; for (const o of list) { const g = get(o); const d = Math.hypot(p[0] - g[0], p[1] - g[1], p[2] - g[2]); if (d < m) { m = d; id = o.id; } } return [+m.toFixed(1), id]; };
       const perch = (c) => L.perches.find((p) => Math.hypot(p.position[0] - c.position[0], p.position[2] - c.position[2]) < 0.5);
       const chests = L.chests.map((c) => {
         const [x, y, z] = c.position;
-        const below = ray(x, y + 1.2, z, 0, -1, 0, 12);
-        const up = ray(x, y + 0.4, z, 0, 1, 0, 6);
+        // Ground chests have their own box collider (game/economy: four sides and a top, no bottom face): the probes
+        // start inside it (ground), above it (ceiling) or just outside it (sides) so they measure the world around.
+        const below = c.airborne ? ray(x, y + 1.2, z, 0, -1, 0, 12) : (() => { const d = ray(x, y + 0.3, z, 0, -1, 0, 12); return d === null ? null : d + 0.9; })();
+        const upFrom = c.airborne ? 0.4 : 1.05;
+        const upHit = ray(x, y + upFrom, z, 0, 1, 0, 6);
+        const up = upHit === null ? null : upHit + upFrom - 0.4;
         const upDraft = L.updrafts.map((u) => Math.hypot(x - u.base[0], z - u.base[2]) - u.radius).filter((d, i) => y > L.updrafts[i].base[1] - 2 && y < L.updrafts[i].base[1] + L.updrafts[i].height + 2);
         return {
           id: c.id, tier: c.tier, air: c.airborne, perch: !!perch(c),
-          ground: below === null ? null : +(below - 1.2).toFixed(2), ceiling: up === null ? null : +up.toFixed(1), side: +Math.min(99, ring(x, y + 0.45, z, 6)).toFixed(2),
+          ground: below === null ? null : +(below - 1.2).toFixed(2), ceiling: up === null ? null : +up.toFixed(1), side: +Math.min(99, ring(x, y + 0.45, z, 6, c.airborne ? 0 : 0.66)).toFixed(2),
           crystal: near(c.position, L.crystals, (o) => o.position), chest: near(c.position, L.chests.filter((o) => o !== c), (o) => o.position),
           respawn: near(c.position, [...L.islands, { id: 'spawn', respawn: L.spawn.position }], (o) => o.respawn),
           updraft: +Math.min(99, ...upDraft).toFixed(1), rug: +Math.hypot(x - L.shop.rug.position[0], z - L.shop.rug.position[2]).toFixed(1), killMargin: +(y - L.killY).toFixed(1),
@@ -66,7 +70,9 @@ export default async ({ page, shot, ev, sleep, frames, info, log }) => {
         'ground', c.ground, 'ceiling', c.ceiling, 'side', c.side, '| crystal', c.crystal.join(' '), 'chest', c.chest.join(' '), 'respawn', c.respawn.join(' '), 'updraft', c.updraft, 'rug', c.rug);
     }
     for (const c of rep.coins) check(c.free > 0.6 && c.crystal[0] >= 2.5, c.id.padEnd(16), 'free', c.free, 'crystal', c.crystal.join(' '));
-    check(rep.rug.every((g) => g !== null && Math.abs(g) < 0.06), 'shop rug flat', JSON.stringify(rep.rug));
+    // The rug lies on a low round stone dais (city/echoppe.ts: 0.25 m, so the grass does not grow through it): the
+    // centre may stand up to 0.3 m above the grass, the ring 1.8 m out is on the grass.
+    check(rep.rug[0] !== null && rep.rug[0] > -0.32 && rep.rug[0] < 0.06 && rep.rug.slice(1).every((g) => g !== null && Math.abs(g) < 0.06), 'shop rug flat (on its dais)', JSON.stringify(rep.rug));
     check(rep.sight.every((s) => s === 'clear'), 'shop cameras see the fitting spot', JSON.stringify(rep.sight));
     check(rep.camFree.every((d) => d > 0.8), 'shop cameras in free space', JSON.stringify(rep.camFree));
     // A respawn next to the stall is welcome, but never inside the prompt zone (the shop must not offer itself after a fall).

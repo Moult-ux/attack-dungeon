@@ -3,8 +3,10 @@
 Design and contract of the treasure feature. The player's request, verbatim intent: *« designer une boutique et des
 coffres avec des pièces d'or qu'on récupère dedans. Et après, on peut dépenser les sous dans la boutique. »*
 
-Status: **contract committed** (types, data, working placeholders). Four builders now replace the placeholders in
-parallel — see [§ 12](#12-qui-construit-quoi). Data lives in `src/core/level.ts` (chests, coins, shop) and
+Status: **built and assembled** (branch `feature/boutique`): the four builders' work (economie, boutique-ui, echoppe,
+effets — see [§ 12](#12-qui-construit-quoi)) is merged and tested end to end by `tools/scenarios/boutique.mjs`
+(real input: chests on foot → shop → buy and wear → powers → reload → « Rejouer »; every chest; the world's total).
+Assembly changes are listed in [§ 15](#15-assemblage). Data lives in `src/core/level.ts` (chests, coins, shop) and
 `src/core/catalogue.ts` (items); if this document and those files ever disagree, **the files win**.
 
 ---
@@ -179,7 +181,8 @@ tilts her head on `shop:refused`. The pun is the brand: « C'est chouette ! ».
 **Entering**: within 2.4 m of the rug centre, on the ground and slower than 4 m/s → `shop:near` (leaves beyond 3.4 m).
 Then:
 - touch: a gold pill **« BOUTIQUE »** (bag icon, ≥ 64 px tall) above the jump button, 0.25 s after `shop:near`;
-- a speech bubble above the owl, « Hou hou ! Viens voir ! », tappable too;
+- a speech bubble above the owl, « Hou hou ! Viens voir ! », clickable too (not on touch screens: projected from
+  the owl's head it can land right next to the jump button, and the prompt is the touch target);
 - keyboard **E** (key chip shown on the pill), gamepad **Y** (`inputBridge.onInteract`).
 
 It never opens by itself (players run past the stage all the time) and jump stays jump.
@@ -238,7 +241,7 @@ code only**, never through a hero directory:
 | id | Name | Description | Price | Rarity | Effect (`style`) |
 |---|---|---|---|---|---|
 | `sillage:turquoise` | Sillage turquoise | Le sillage magique de tous les jours. | starter | base | today's ribbon |
-| `sillage:or` | Sillage d'or | Deux rubans dorés qui scintillent. | 20 | commun | gold ribbon, 7 gold sparkles / s per tip |
+| `sillage:or` | Sillage d'or | Deux rubans dorés qui scintillent. | 20 | commun | gold ribbon ×1.4 wide, ×1.1 long, 11 gold sparkles / s per tip |
 | `sillage:petales` | Pétales de cerisier | Une pluie de pétales roses derrière toi. | 50 | rare | pink ribbon ×0.9, 14 pink / white petals / s per tip, falling slowly (1.6 s) |
 | `sillage:arcenciel` | Sillage arc-en-ciel | Toutes les couleurs, en grand. | 90 | épique | hue runs along the ribbon, width ×1.6, length ×1.2 |
 | `sillage:comete` | Sillage Comète | Une queue de comète. Introuvable en boutique ! | — (chest `k_vigie`) | légendaire | white-hot → orange, width ×1.3, length ×2, 20 embers / s per tip, also from the feet when running |
@@ -409,6 +412,11 @@ screen: **≤ 12 draw calls, ≤ 25 k triangles**, no per-frame allocation, noth
 | Trail sparkles (one small pool in `player/effects.ts`) — skins and ribbon styles add nothing | 1 | ≤ 1.0 k |
 | **Total** | **8** | **≤ 17 k** |
 
+Measured at assembly (low tier, WebGL, `budget` scenario, same viewpoints): worst view 80 draw calls / 278 k triangles
+on master → **87 / 293 k** with the feature (+7 / +15 k, the wide view at dusk). The `boutique` scenario's `budget`
+part (market from the bridge, wide, under, a chest opening, a balloon pop, the shop open with fireworks) peaks at
+**87 / 297 k** (shop open, fireworks bursting) — under 150 / 340 k.
+
 ## 11. Tests
 
 - `node tools/shot.mjs --script tools/scenarios/treasure.mjs --out shots/<dir>/x.png [--params "shots=1&only=placement,pickup,routes,wallet"]`
@@ -483,3 +491,32 @@ changes go in the builder's report, not in `src/core/`.
 **Never cut**: touch-to-open with squash, pop, the coin fountain into the hero and the ticking purse; at least the
 eleven ground and roof chests; Madame Chouette's stall with big cards, four voiles and three sillages; the SaveStore
 with memory + session + local and the documented host adapter slot.
+
+## 15. Assemblage
+
+What changed when the four branches were put together (and why):
+- **Ground chests are solid** — `game/economy` registers one box collider per ground chest (body + closed lid, four
+  sides and a top, **no bottom face** so rays cast down from inside still find the real ground). The touch radius
+  (1.7 m) is larger than the box, so a chest always opens before the hero bumps into it; before, the hero walked
+  through the opening chest. Balloons stay fly-through. `treasure.mjs` placement probes start inside / above / just
+  outside that box.
+- **The rug stands on a 0.25 m stone dais** (city/: grass grows through anything lower); the placement check accepts it.
+- **No owl-face blade sign** — the chase camera of a hero walking from the bridge onto the rug went right through it
+  (a huge owl face filled the screen just as the « Boutique » prompt came up) and it hid Madame Chouette from the
+  bridge. The board, the turning coin, the kites and the displayed gliders already mark the stall.
+- **Drag to spin the hero** in the fitting room: `PlayerState.spinFitting(radians)` (contract addition, implemented by
+  player/), called by the shop screen's 3D area (`ui/shop/screen.ts`, pointer drag; a tap still does nothing).
+- **Sillage d'or** a little wider (×1.4) with more sparkles: at the starter width it read as two hairlines.
+- `__game.gotoChest(id)` puts the hero 3.2 m above a balloon chest's height (a short glide drops into it).
+- `tools/scenarios/routes.mjs`: the market-bridge route goes through the free lane north of the tavern (the straight
+  line clipped stacked barrels and the 8-direction bot stayed stuck on them).
+- `tools/shot.mjs` avoids two more ports Chromium refuses (6000, 6566).
+- The owl's bubble does not take taps on touch screens (on a phone it was projected over the edge of the jump
+  button: a thumb meant for « Sauter » opened the shop). The mouse can still click it.
+- Shop screen: a royal item that is already owned when the screen first draws shows its real art (it kept the « ? »
+  silhouette under its real name), and goes back to the « ? » if a wiped save hides it again.
+- `tools/scenarios/boutique.mjs` — the end-to-end test of the whole feature with real input (keyboard bot on desktop,
+  CDP touch on phones): chests on foot and by glider, the shop by taps, every item kind, drag-to-spin, the double jump,
+  a glide with the bought skin and trail, reload, « Rejouer », « Recommencer », every chest of the spec table and the
+  461-coin perfect run, the Fidèle and the Mage in the shop, low-tier budget from the market, a chest opening and
+  the shop with fireworks. Parts: `walk,shop,fly,reload,replay,chests,heroes,budget`.

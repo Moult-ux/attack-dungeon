@@ -70,6 +70,35 @@ function distSqToSegment(px: number, py: number, pz: number, a: THREE.Vector3, b
   return dx * dx + dy * dy + dz * dz;
 }
 
+/**
+ * Ground chests are solid (design § 2.3): one invisible box per chest (body + closed lid), registered in init() like
+ * every other proxy. The box has NO bottom face, so a ray cast down from inside it finds the real ground (the seating
+ * in start() and the placement checks of tools/scenarios/treasure.mjs rely on it). The touch radius (1.7 m) is larger
+ * than the box, so a chest always opens before the hero bumps into it. Balloons stay walk-through (fly-through).
+ */
+function addChestColliders(ctx: GameContext, slots: readonly { pos: THREE.Vector3; yaw: number; scale: number; airborne: boolean }[]): void {
+  const hw = CHEST.hw + CHEST.over, hd = CHEST.hd + CHEST.over, top = CHEST.hb + CHEST.hl;
+  const pos: number[] = [], idx: number[] = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  // 8 corners: bottom (y 0) then top; faces: four sides + the top (no bottom)
+  const corners = [[-hw, 0, -hd], [hw, 0, -hd], [hw, 0, hd], [-hw, 0, hd], [-hw, top, -hd], [hw, top, -hd], [hw, top, hd], [-hw, top, hd]];
+  const faces = [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]];
+  for (const s of slots) {
+    if (s.airborne) continue;
+    m.compose(s.pos, q.setFromAxisAngle(up, s.yaw), sc.setScalar(s.scale));
+    const b = pos.length / 3;
+    for (const c of corners) { v.set(c[0], c[1], c[2]).applyMatrix4(m); pos.push(v.x, v.y, v.z); }
+    for (const f of faces) idx.push(b + f[0], b + f[1], b + f[2], b + f[0], b + f[2], b + f[3]);
+  }
+  if (!idx.length) return;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const proxy = new THREE.Mesh(g);
+  proxy.name = 'treasure-colliders';
+  ctx.collision.addStatic(proxy);
+}
+
 export function createTreasure(ctx: GameContext, deps: TreasureDeps): Treasure {
   const { level, economy, events } = ctx;
   const pool = deps.pool;
@@ -103,6 +132,7 @@ export function createTreasure(ctx: GameContext, deps: TreasureDeps): Treasure {
   fx.reserveConfetti();
 
   ctx.scene.add(chests.mesh, coins.mesh, fx.mesh);
+  addChestColliders(ctx, chests.slots);
   if (chests.balloons) ctx.scene.add(chests.balloons);
 
   const slotById = new Map(chests.slots.map((s) => [s.id, s]));

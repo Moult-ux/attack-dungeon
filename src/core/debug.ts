@@ -72,7 +72,7 @@ export function installDebug(ctx: GameContext) {
     takeCoins() { return ctx.level.looseCoins.filter((c) => ctx.economy.takeCoin(c.id)).length; },
     /**
      * Stand the hero 2.6 m from a chest, facing it: in front of its lock when there is ground there, else on the
-     * first side that has some, else right on top of it (needles). Airborne chests: 6 m short of it, at its height.
+     * first side that has some, else right on top of it (needles). Airborne chests: 6 m short of it, 3.2 m above (open the wing: the glide drops into it).
      * Returns 'front' | 'side' | 'top' | 'air', or false for an unknown id.
      */
     gotoChest(id: string) {
@@ -80,7 +80,7 @@ export function installDebug(ctx: GameContext) {
       if (!c) return false;
       const [x, y, z] = c.position;
       const at = (a: number, d: number, dy = 0.05) => ctx.player.teleport(new THREE.Vector3(x + Math.sin(a) * d, y + dy, z + Math.cos(a) * d), a + Math.PI);
-      if (c.airborne) { at(c.yaw, 6); return 'air'; }
+      if (c.airborne) { at(c.yaw, 6, 3.2); return 'air'; } // a little above it: open the wing and glide in
       const down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
       for (let i = 0; i < 8; i++) {
         const a = c.yaw + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * (Math.PI / 4);

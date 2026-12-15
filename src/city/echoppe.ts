@@ -4,7 +4,7 @@
  * Dresses the little curtained stage of the Marché (`level.shop.stage`) as a shop that reads from the bridge and from
  * the air, and builds the two plank nests of `level.perches`:
  *  - `city-echoppe`  (city material, 1 draw call): striped awning with a scalloped valance, the « CHEZ CHOUETTE »
- *    board (gold letters on both faces), the owl-face blade sign turned toward the bridge, the counter with its
+ *    board (gold letters on both faces), the counter with its
  *    brass scale, till and three goodies, two displayed gliders in catalogue colours, lanterns and a string of
  *    bulbs that light at dusk, crates of goodies, and the golden rug on its low round dais;
  *  - `city-nids`     (city material, 1 draw call): the two plank nests on the rock needles;
@@ -220,33 +220,8 @@ export function dressEchoppe(d: Dress, I: Island): void {
     b.cyl(0, BY + BH + 0.4, BZ, 0.05, 0.04, 0.32, C.iron, { sides: 6 });
     b.cyl(0, BY + BH + 0.38, BZ, 0.1, 0.06, 0.08, C.gold, { sides: 8 });
 
-    // ---- blade sign toward the bridge: an owl face on a medallion, under an iron bracket
-    {
-      // high enough that Madame Chouette stays in sight from the bridge, below the sign
-      const x0 = POST_X + 0.1, by = DECK + 2.5;
-      b.box(x0 + 0.55, by, POST_Z, 1.1, 0.07, 0.07, C.iron);
-      b.box(x0 + 0.3, by - 0.24, POST_Z, 0.62, 0.05, 0.05, C.iron, { roll: 0.62 });
-      b.blob(x0 + 1.12, by, POST_Z, 0.06, C.gold, { detail: 0 });
-      const mx = x0 + 0.76, my = by - 0.6;
-      for (const s of [-0.22, 0.22]) b.box(mx, by - 0.1, POST_Z + s, 0.02, 0.2, 0.02, C.iron);
-      b.with(trs(mx, my, POST_Z, Math.PI / 2), () => {
-        b.drum(0, 0, 0, 0.46, 0.08, C.woodDark, { sides: 14 });
-        // ear tufts
-        for (const s of [-1, 1]) b.geo(new THREE.ConeGeometry(0.11, 0.26, 4), trs(s * 0.27, 0.42, 0, 0, [1, 1, 0.3], 0, -s * 0.45), C.woodDark);
-        for (const face of [0, Math.PI]) {
-          b.with(trs(0, 0, 0, face), () => {
-            b.geo(new THREE.CircleGeometry(0.4, 14), trs(0, 0, 0.042), OWL_LIGHT);
-            for (const s of [-1, 1]) {
-              b.geo(new THREE.CircleGeometry(0.15, 10), trs(s * 0.15, 0.06, 0.046), FACE);
-              b.geo(new THREE.CircleGeometry(0.095, 8), trs(s * 0.15, 0.05, 0.05), AMBER);
-              b.geo(new THREE.CircleGeometry(0.055, 6), trs(s * 0.15, 0.05, 0.054), INK);
-              b.geo(new THREE.RingGeometry(0.15, 0.18, 10), trs(s * 0.15, 0.06, 0.056), C.gold);
-            }
-            b.geo(new THREE.CircleGeometry(0.06, 3), trs(0, -0.12, 0.052, 0, [1, 1.5, 1], 0, -Math.PI / 2), C.autumnDark);
-          });
-        }
-      });
-    }
+    // (The owl-face blade sign that hung toward the bridge was removed at assembly: the chase camera of a hero walking
+    //  from the bridge onto the rug went right through it, and it hid Madame Chouette from the bridge.)
 
     // ---- counter (left front of the deck) with the scale, the till and three goodies
     {

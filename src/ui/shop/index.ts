@@ -174,7 +174,7 @@ export function createShopUi(ctx: GameContext, { root, hud, setBlocked }: ShopUi
       const want = can && nearT >= PROMPT_DELAY && !root.classList.contains('cp-paused');
       if (want !== promptShown) { promptShown = want; prompt.classList.toggle('show', want); root.classList.toggle('cp-shop-near', want); }
       const dev = ctx.input.lastDevice;
-      if (dev !== lastDev) { lastDev = dev; prompt.dataset.dev = dev; }
+      if (dev !== lastDev) { lastDev = dev; prompt.dataset.dev = dev; bubble.dataset.dev = dev; }
       // Owl bubble: follow her head on screen (style written only when it moves by a pixel or more).
       let showBubble = false;
       if (want) {

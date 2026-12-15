@@ -121,6 +121,27 @@ export function createShopScreen(ctx: GameContext, onClose: () => void): ShopScr
   const byeBtn = button('cp-btn cp-btn-blue cp-shop-bye', '<span>Au revoir !</span><kbd class="cp-key cp-shop-glyph g-key">Échap</kbd><i class="cp-shop-pad g-pad k-b">B</i>', () => onClose());
   stage.appendChild(byeBtn);
 
+  // ---------------------------------------------------------------- drag across the 3D area: spin the hero (fitting room)
+  // One finger or the mouse; a tap does nothing (closing is ×, « Au revoir ! », Échap, B). The 3D area is the stage
+  // element itself (it covers the canvas next to / above the panel), so the game's own touch input never sees it.
+  let dragId = -1, dragX = 0;
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.target !== stage || dragId >= 0) return;
+    dragId = e.pointerId; dragX = e.clientX;
+    try { stage.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    e.preventDefault();
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== dragId) return;
+    const dx = e.clientX - dragX;
+    dragX = e.clientX;
+    if (dx) ctx.player.spinFitting(dx * 0.012);
+  });
+  const dragEnd = (e: PointerEvent) => { if (e.pointerId === dragId) dragId = -1; };
+  stage.addEventListener('pointerup', dragEnd);
+  stage.addEventListener('pointercancel', dragEnd);
+  stage.addEventListener('lostpointercapture', dragEnd);
+
   // ---------------------------------------------------------------- tabs
   const tabBtns = new Map<Tab, { b: HTMLButtonElement; badge: HTMLElement }>();
   for (const { tab, label } of TABS) {
@@ -366,11 +387,15 @@ export function createShopScreen(ctx: GameContext, onClose: () => void): ShopScr
       if (hid) {
         c.state.textContent = 'Coffre royal';
         b.querySelector('.cp-item-name')!.textContent = '???';
+        // hidden again (a wiped save): back to the mystery art
+        if (b.dataset.revealed === '1') { b.querySelector('.cp-item-art')!.innerHTML = swatch(it, true); b.dataset.revealed = ''; }
       } else {
-        if (wasHidden || b.querySelector('.cp-item-name')!.textContent === '???') {
+        // Reveal a royal item's real art once it is owned, also when it was already owned the first time the
+        // screen draws (the card is built with the mystery art).
+        const art = hiddenArt.get(it.id);
+        if (wasHidden || (art && b.dataset.revealed !== '1') || b.querySelector('.cp-item-name')!.textContent === '???') {
           b.querySelector('.cp-item-name')!.textContent = it.name;
-          const art = hiddenArt.get(it.id);
-          if (art) b.querySelector('.cp-item-art')!.innerHTML = art;
+          if (art) { b.querySelector('.cp-item-art')!.innerHTML = art; b.dataset.revealed = '1'; }
         }
         c.state.textContent = !own ? '' : it.kind === 'pouvoir' ? (on ? 'Activé ✓' : 'Désactivé')
           : on ? 'Porté ✓' : it.source === 'coffre' ? 'Trésor' : 'À toi';

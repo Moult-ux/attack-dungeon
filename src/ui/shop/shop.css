@@ -82,6 +82,9 @@
   background: #ffeec2; border: .17em solid var(--ink); border-top: 0; border-left: 0; transform: rotate(45deg); border-radius: 0 0 .2em 0;
 }
 .cp-shop-bubble.show { pointer-events: auto; }
+/* on touch screens the owl's head can be projected right next to the jump button: the bubble never steals a thumb
+   there (the big « Boutique » prompt is the touch target) */
+.cp-shop-bubble.show[data-dev="touch"] { pointer-events: none; }
 .cp-shop-bubble.show > span { opacity: 1; transform: translateX(-50%) scale(1); animation: cp-shop-bob 2.4s ease-in-out .3s infinite; }
 
 /* ------------------------------------------------------------------ the shop screen: layout */
@@ -119,6 +122,8 @@
 .cp-shop-say span { display: block; font-size: 1.02em; font-weight: 800; line-height: 1.2; }
 .cp-root .cp-shop-bye { position: absolute; left: .3em; bottom: .5em; pointer-events: auto; }
 .cp-shop.bag .cp-shop-stage { display: none; }
+/* the 3D area of the open shop takes drags (spin the hero); its children keep their own pointer rules */
+.cp-shop.open:not(.bag) .cp-shop-stage { pointer-events: auto; touch-action: none; cursor: grab; }
 
 /* ---- header: the striped awning of the stall */
 .cp-shop-head {

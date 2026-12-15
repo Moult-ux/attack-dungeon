@@ -100,6 +100,11 @@ export interface PlayerState {
    * The choice is remembered (localStorage, best effort). Emits `player:hero`.
    */
   setHero(key: HeroKey): Promise<void>;
+  /**
+   * Turn the hero posed in the shop's fitting room by `radians` (a finger dragged across the 3D area of the shop
+   * screen; the turn keeps a little momentum). Does nothing while the shop is closed.
+   */
+  spinFitting(radians: number): void;
 }
 
 // ---------------------------------------------------------------- environment
