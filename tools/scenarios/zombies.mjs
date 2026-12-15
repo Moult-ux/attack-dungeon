@@ -274,6 +274,8 @@ export default async ({ page, shot, ev, frames, log }) => {
   if (parts.includes('beaute')) {
     log('— beaute');
     await fresh();
+    // no tutorial tip over the pictures
+    await ev(`(() => { const s = document.createElement('style'); s.textContent = '.cp-hint { display: none !important; }'; document.head.appendChild(s); })()`);
     await Z('noSpawn(true)'); await Z('invincible(true)');
     await ev(`__game.setTimeOfDay(1)`);
     const sp = await ev(`__game.ctx.level.spawn`);
@@ -286,7 +288,7 @@ export default async ({ page, shot, ev, frames, log }) => {
     await Z(`horde(10, 6.5, ['normal', 'rapide', 'normal', 'costaud', 'normal'])`);
     await frames(30);
     await Z('freeze(true)');
-    await ev(`(() => { const p = __game.ctx.player.position, a = __game.ctx.player.yaw; __game.cam(p.x - Math.sin(a) * 4.5 + Math.cos(a) * 1.5, p.y + 2.2, p.z - Math.cos(a) * 4.5 - Math.sin(a) * 1.5, p.x + Math.sin(a) * 5, p.y + 1.2, p.z + Math.cos(a) * 5); })()`);
+    await ev(`(() => { const p = __game.ctx.player.position, a = __game.ctx.player.yaw; __game.cam(p.x - Math.sin(a) * 7.5 + Math.cos(a) * 1.5, p.y + 3.4, p.z - Math.cos(a) * 7.5 - Math.sin(a) * 1.5, p.x + Math.sin(a) * 4, p.y + 0.8, p.z + Math.cos(a) * 4); })()`);
     await frames(6);
     await shot('beaute-horde');
     await ev(`__game.ctx.zombies.selectWeapon('baton')`); await frames(3);
@@ -300,6 +302,13 @@ export default async ({ page, shot, ev, frames, log }) => {
     await frames(6);
     await shot('beaute-epee');
     await run();
+    // the Mage holds the same weapons (KayKit hand slot)
+    await ev(`__game.setHero('mage')`); await frames(20);
+    await ev(`__game.ctx.zombies.selectWeapon('hache')`); await frames(6);
+    await shot('beaute-mage-hache');
+    await ev(`__game.ctx.zombies.selectWeapon('arbalete')`); await frames(6);
+    await shot('beaute-mage-arbalete');
+    await ev(`__game.setHero('fidele')`); await frames(10);
   }
 
   await run();

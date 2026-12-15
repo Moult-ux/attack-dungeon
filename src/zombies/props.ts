@@ -17,10 +17,10 @@ import type { ZombieFx } from './fx';
 
 /** How each weapon floats above its rack: height of the grip, tilt, size. */
 const FLOAT: Record<Exclude<WeaponKey, 'poings'>, { y: number; tilt: number; scale: number }> = {
-  epee: { y: 1.12, tilt: 0.12, scale: 0.62 },
-  hache: { y: 1.18, tilt: 0.1, scale: 0.56 },
-  arbalete: { y: 1.55, tilt: 0.2, scale: 0.7 },
-  baton: { y: 1.62, tilt: 0.12, scale: 0.55 },
+  epee: { y: 1.1, tilt: 0.12, scale: 0.86 },
+  hache: { y: 1.15, tilt: 0.1, scale: 0.76 },
+  arbalete: { y: 1.55, tilt: 0.2, scale: 0.9 },
+  baton: { y: 1.6, tilt: 0.12, scale: 0.68 },
 };
 /** Where the halo sits above the feet of the rack. */
 const HALO_Y = 1.6;

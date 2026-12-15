@@ -313,14 +313,14 @@ export class ZombieLook {
       .add(vec3(0.16, 0.25, 0.13).mul(pick(SLOT.hair)))
       .add(mix(shirt, vec3(0.95, 0.85, 0.6), 0.55).mul(pick(SLOT.patch)))
       .add(vec3(0.92, 0.88, 0.7).mul(pick(SLOT.tooth)));
-    body.colorNode = mix(base, vec3(1, 1, 1), flash.mul(0.7));
+    body.colorNode = mix(base, vec3(1, 1, 1), flash.mul(0.55));
     const fresnel: N = float(1).sub(normalView.dot(positionViewDirection).saturate()).pow(2.4);
     const glow: N = pick(SLOT.eye).mul(mix(float(3.2), float(1.6), this.day));
     body.emissiveNode = this.rim.mul(fresnel.mul(0.5)).add(base.mul(0.1))
       .add(eye.mul(glow))
-      .add(vec3(1.6, 1.6, 1.5).mul(flash));
-    // ink: a deep violet, not black; it flashes too (a white blink reads better than a dark ring)
-    ink.colorNode = mix(vec3(0.035, 0.025, 0.06), vec3(1.4, 1.4, 1.3), iB.w.toVarying('vZFlashInk').mul(0.8));
+      .add(vec3(0.85, 0.85, 0.8).mul(flash));
+    // ink: a deep violet, not black; it lightens a little with the flash (the silhouette stays readable)
+    ink.colorNode = mix(vec3(0.035, 0.025, 0.06), vec3(0.9, 0.85, 0.95), iB.w.toVarying('vZFlashInk').mul(0.45));
     ink.fog = true;
   }
 

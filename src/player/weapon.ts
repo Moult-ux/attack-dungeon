@@ -41,10 +41,10 @@ export function loadWeaponModels(ctx: GameContext): Promise<WeaponModels> {
     const rim = uniform(new THREE.Color(0.55, 0.7, 1.0));
     const make = (glint: boolean) => {
       const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.55, metalness: 0.1 });
-      const base = map ? texture(map).rgb.mul(1.08) : vec3(0.7, 0.7, 0.7);
+      const base = map ? texture(map).rgb.mul(1.15) : vec3(0.7, 0.7, 0.7);
       material.colorNode = base;
       const fresnel = float(1).sub(normalView.dot(positionViewDirection).saturate()).pow(2.2);
-      let emissive = rim.mul(fresnel.mul(0.45)).add(base.mul(0.12));
+      let emissive = rim.mul(fresnel.mul(0.6)).add(base.mul(0.22));
       if (glint) {
         const shine = sin(time.mul(2.2)).mul(0.5).add(0.5).pow(6);
         emissive = emissive.add(vec3(2.2, 1.5, 0.45).mul(fresnel.mul(0.9).add(shine.mul(0.3)))).add(base.mul(0.25));
@@ -57,9 +57,9 @@ export function loadWeaponModels(ctx: GameContext): Promise<WeaponModels> {
   return models;
 }
 
-/** Per weapon: [forward lean about the mount's Z, turn about its Y]. */
-const HELD: Record<'epee' | 'hache' | 'arbalete' | 'baton', [number, number]> = {
-  epee: [-0.45, 0], hache: [-0.35, 0], arbalete: [0, Math.PI / 2], baton: [-0.12, 0],
+/** Per weapon: [lean about the mount's X, turn about its Y, forward lean about its Z] (each hero's mount already holds blades clear of its face). */
+const HELD: Record<'epee' | 'hache' | 'arbalete' | 'baton', [number, number, number]> = {
+  epee: [0, 0, -0.35], hache: [0, 0, -0.25], arbalete: [0, Math.PI / 2, 0], baton: [0, 0, -0.1],
 };
 
 export class WeaponInHand {
@@ -79,8 +79,8 @@ export class WeaponInHand {
         mesh.frustumCulled = false;
         // In the mount frame +Y = up the blade, +X = forward: blades lean forward a little, the crossbow
         // (its front is +Z in the model) is turned to point ahead.
-        const [tilt, turn] = HELD[k];
-        mesh.rotation.set(0, turn, tilt, 'ZYX');
+        const [out, turn, tilt] = HELD[k];
+        mesh.rotation.set(out, turn, tilt, 'ZYX');
         this.meshes.set(k, mesh);
       }
       this.ready = true;
