@@ -12,6 +12,11 @@ export default async ({ page, shot, ev, frames, sleep, log }) => {
   const ready = async () => { await page.waitForFunction(() => window.__game?.ready === true, null, { timeout: 180000 }); await frames(3); };
   const coarse = await ev(`matchMedia('(pointer: coarse)').matches`);
   const tap = async (sel) => { if (coarse) await page.tap(sel, CLICK); else await page.click(sel, CLICK); };
+  /** Tap / click at the centre of an element right away (page.click waits for stability: seconds on a software GPU). */
+  const quickTap = async (sel) => {
+    const r = await rect(sel);
+    if (coarse) await page.touchscreen.tap(r.x + r.w / 2, r.y + r.h / 2); else await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
+  };
   const rect = (sel) => ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r && { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   const overlap = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const world = () => ev(`__game.ctx.world`);
@@ -75,10 +80,14 @@ export default async ({ page, shot, ev, frames, sleep, log }) => {
   check(await ev(`document.querySelector('.cp-pause').classList.contains('open')`), 'pause menu open');
   const go = await ev(`document.querySelector('.cp-world-go')?.innerText.trim()`);
   check(go === 'La Cité Perchée', 'pause menu offers the other world', go);
-  await tap('.cp-world-go'); await frames(3);
-  check(/Vraiment/.test(await ev(`document.querySelector('.cp-world-go').innerText`)) && (await world()) === 'zombies', 'first press only asks « Vraiment ? »');
+  await quickTap('.cp-world-go'); await frames(1);
+  check(/Vraiment/.test(await ev(`document.querySelector('.cp-world-go').textContent`)) && (await world()) === 'zombies', 'first press only asks « Vraiment ? »');
   await shot(`${tag}-3-pause`);
-  await reloadBy(() => tap('.cp-world-go'));
+  // The question goes away by itself after 3 s (real time; a software-rendered screenshot can take that long):
+  // wait for it to go, then press twice in a row.
+  await page.waitForFunction(() => !/Vraiment/.test(document.querySelector('.cp-world-go').textContent), null, { timeout: 30000, polling: 100 });
+  check(true, 'the question goes away by itself');
+  await reloadBy(async () => { await quickTap('.cp-world-go'); await quickTap('.cp-world-go'); });
   check((await world()) === 'cite' && (await stored()) === 'cite', 'second press reloads into the Cité', `${await world()} ${await stored()}`);
   check((await ev(`__game.ctx.game.phase`)) === 'title', 'back on the title screen');
 

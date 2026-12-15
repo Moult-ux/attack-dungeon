@@ -7,7 +7,7 @@
 
 /* ------------------------------------------------------------------ world picker (title, both worlds) */
 .cp-worlds {
-  position: absolute; left: calc(var(--sl) + 1em); top: 50%; transform: translateY(-38%);
+  position: absolute; left: calc(var(--sl) + 1em); top: 46%;
   display: flex; flex-direction: column; align-items: center; animation: cp-rise .6s cubic-bezier(.2,1.4,.4,1) .8s both;
 }
 .cp-worlds-cards {
@@ -51,12 +51,14 @@
   background-size: 250% 100%; animation: cp-sweep .9s linear infinite;
 }
 .cp-worlds.leaving .cp-world:not(.busy) { opacity: .5; }
-/* pause menu: « Changer de monde » with the other world's picture */
-.cp-row-world { flex-direction: column; align-items: stretch; gap: .45em; }
-.cp-row-world label { align-self: flex-start; }
-.cp-world-go { align-self: stretch; justify-content: flex-start; padding-left: .3em; font-size: .92em; text-transform: none; letter-spacing: .01em; }
-.cp-world-go .cp-world-mini { width: 2.3em; height: 2.3em; border-radius: .6em; }
-.cp-world-go .cp-world-go-text { flex: 1 1 auto; text-align: center; }
+/* pause menu: « Changer de monde » — one compact row (label left, the other world's picture + name right) */
+.cp-row-world label { white-space: nowrap; }
+.cp-world-go { flex: 0 1 auto; min-width: 0; padding: .22em .9em .26em .25em; font-size: .86em; text-transform: none; letter-spacing: .01em; gap: .45em; }
+.cp-world-go .cp-world-mini { width: 1.9em; height: 1.9em; border-radius: .55em; }
+.cp-world-go .cp-world-go-text { overflow: hidden; text-overflow: ellipsis; }
+.cp-monde-zombies .cp-controls-small .cp-chip { font-size: .66em; }
+/* four chips do not fit the pause card: « Regarder » (obvious with a captured mouse) gives its place to « Attaquer » */
+.cp-monde-zombies .cp-controls-small .cp-chip:nth-child(2) { display: none; }
 
 /* ------------------------------------------------------------------ zombie world: hide the Cité-only pieces */
 .cp-monde-zombies .cp-crystals, .cp-monde-zombies .cp-timer { display: none; }
@@ -72,8 +74,8 @@
 .cp-logo-zombies .cp-logo-cloud path:last-child { fill: #e9e2ff; }
 .cp-monde-zombies .cp-ribbon { background: linear-gradient(180deg, #8a6ae0 0%, #5a3cb8 100%); text-shadow: 0 .09em 0 rgba(30,10,80,.75); }
 .cp-monde-zombies .cp-ribbon::before, .cp-monde-zombies .cp-ribbon::after { background: #3f2a8c; }
-.cp-monde-zombies .cp-title .cp-controls { gap: .45em; }
-.cp-monde-zombies .cp-title .cp-chip { font-size: .8em; padding-right: .75em; }
+.cp-monde-zombies .cp-title .cp-controls { gap: .4em; }
+.cp-monde-zombies .cp-title .cp-chip { font-size: .78em; padding-right: .7em; }
 .cp-chip-or { display: inline-flex; align-items: center; gap: .25em; }
 .cp-chip-or small { font-size: .72em; font-weight: 900; color: #dfe5ff; margin-right: .1em; }
 .cp-chip-or .cp-hint-ico .cp-ico { width: 1.6em; height: 1.6em; }
@@ -219,7 +221,7 @@
 
 /* ------------------------------------------------------------------ layout variants */
 @media (max-height: 480px) and (orientation: landscape) {
-  .cp-worlds { font-size: .88em; transform: translateY(-46%); }
+  .cp-worlds { font-size: .88em; top: 50%; transform: translateY(-46%); }
   .cp-world { width: 14.5em; }
   .cp-world-line { font-size: .7em; }
   .cp-world-pic { width: 4.8em; height: 3.6em; }
@@ -229,10 +231,14 @@
   .cp-monde-zombies .cp-toast { top: calc(var(--st) + 7.8em); }
   .cz-end-weapons small { display: none; }
   .cp-monde-zombies .cp-title .cp-chip { font-size: .7em; }
-  .cp-pause .cp-row-world { grid-column: 2; flex-direction: row; align-items: center; justify-content: space-between; gap: 1em; }
-  .cp-pause .cp-row-world label { white-space: nowrap; }
-  .cp-pause .cp-world-go { align-self: auto; }
-  .cp-world-go .cp-world-mini { width: 1.9em; height: 1.9em; }
+  /* the pause card's two columns (ui.css): « Changer de monde » goes on the left, between « Reprendre » and the
+     bottom buttons (the right column has no room left) */
+  .cp-pause .cp-card-body > .cp-row:not(.cp-row-main):not(.cp-row-foot):not(.cp-row-world) { grid-column: 2; }
+  .cp-pause .cp-card-body > .cp-row-main { grid-row: 1 / span 2; }
+  .cp-pause .cp-card-body > .cp-row-world { grid-column: 1; grid-row: 3; flex-direction: column; align-items: center; gap: .2em; }
+  .cp-pause .cp-row-world label { font-size: .86em; }
+  .cp-pause .cp-card-body > .cp-row-foot { grid-row: 4; }
+  .cp-world-go .cp-world-mini { width: 1.7em; height: 1.7em; }
 }
 @media (orientation: portrait) {
   /* under the ribbon, two cards side by side (the line of text is dropped) */
