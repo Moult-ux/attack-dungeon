@@ -18,6 +18,9 @@ export function createLife(ctx: GameContext, atmo: Atmosphere): void {
   const { u } = atmo;
   const low = ctx.quality.tier === 'low';
   const rng = mulberry32(1234);
+  // « La Nuit des Zombies »: the birds become little bats (around the watchtower and over the cemetery) and some
+  // fireflies glow mint green. Build-time branch: the Cité's shaders are unchanged.
+  const night = ctx.world === 'zombies';
 
   // ---------------------------------------------------------------- birds
   {
@@ -31,7 +34,12 @@ export function createLife(ctx: GameContext, atmo: Atmosphere): void {
     const idx = [0, 1, 2, 1, 3, 2, 4, 6, 5, 6, 7, 5, 8, 9, 10, 10, 9, 11];
     const tower = ctx.level.tower;
     const A: number[] = [], B: number[] = [];
-    const flocks = [
+    const cim = ctx.level.islands.find((i) => i.theme === 'cimetiere');
+    const flocks = night ? [
+      { c: [tower.base[0], tower.base[1] + tower.height + 6, tower.base[2]], r: 9, n: low ? 4 : 6 },
+      { c: cim ? [cim.x, cim.topY + 9, cim.z] : [50, 56, -14], r: 8, n: low ? 3 : 5 },
+      { c: [-36, 68, 38], r: 7, n: low ? 0 : 3 },
+    ] : [
       { c: [tower.base[0], tower.base[1] + tower.height + 9, tower.base[2]], r: 17, n: low ? 5 : 8 },
       { c: [30, 82, 30], r: 34, n: low ? 3 : 6 },
       { c: [-40, 70, -40], r: 28, n: low ? 0 : 4 },
@@ -58,10 +66,10 @@ export function createLife(ctx: GameContext, atmo: Atmosphere): void {
       const fwd = vec3(sin(th).negate(), 0, cos(th)).mul(dirSign);
       const right = vec3(fwd.z, 0, fwd.x.negate());
       // flap in bursts, glide in between
-      const beat = sin(u.time.mul(7.5).mul(aB.z).add(aB.w.mul(20.0)));
-      const burst = smoothstep(-0.2, 0.5, sin(u.time.mul(0.6).add(aB.w.mul(11.0))));
+      const beat = sin(u.time.mul(night ? 17.0 : 7.5).mul(aB.z).add(aB.w.mul(20.0)));
+      const burst = night ? float(1) : smoothstep(-0.2, 0.5, sin(u.time.mul(0.6).add(aB.w.mul(11.0))));
       const flap = beat.mul(burst.mul(0.75).add(0.12)).add(0.18);
-      const lp = positionGeometry.mul(aB.z.mul(1.25));
+      const lp = positionGeometry.mul(aB.z.mul(night ? 0.8 : 1.25));
       const w = uv().x;
       const y = w.mul(flap).mul(0.55).sub(w.mul(w).mul(flap.abs()).mul(0.12));
       // bank into the turn
@@ -71,6 +79,7 @@ export function createLife(ctx: GameContext, atmo: Atmosphere): void {
     })();
     mat.colorNode = Fn(() => {
       const shadeK = uv().y;
+      if (night) return mix(color(0x2a2048), color(0x6a4f9a), shadeK).mul(u.ambient.mul(0.6).add(0.25));
       const body = mix(color(0x5b6478), color(0xf4f6fa), shadeK);
       return body.mul(u.ambient.mul(0.5).add(u.sunColor.mul(u.sunStrength).mul(0.45)));
     })();
@@ -116,9 +125,11 @@ export function createLife(ctx: GameContext, atmo: Atmosphere): void {
       const soft = sstep(1.0, 0.0, d);
       // day: pale pollen; dusk: fireflies bright enough to bloom
       const day = vec3(1.0, 0.98, 0.82);
-      const night = vec3(1.0, 0.72, 0.26).mul(twinkle.mul(2.4).add(0.5));
+      const warm = vec3(1.0, 0.72, 0.26);
+      const tint = night ? mix(warm, vec3(0.45, 1.0, 0.72), smoothstep(0.55, 0.6, aB.z)) : warm;
+      const glow = tint.mul(twinkle.mul(2.4).add(0.5));
       const a = soft.mul(soft).mul(mix(float(0.55), twinkle.mul(0.8).add(0.2), u.dusk));
-      return v4(mix(day, night, u.dusk), a);
+      return v4(mix(day, glow, u.dusk), a);
     })();
     mat.colorNode = out.rgb;
     mat.opacityNode = out.a;
