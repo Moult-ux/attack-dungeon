@@ -22,7 +22,9 @@ export interface Island {
   /** Where the player (re)appears on this island. */
   respawn: Vec3;
   /** Art-direction hint for dressing. */
-  theme: 'citadel' | 'market' | 'mill' | 'garden' | 'mage' | 'watch' | 'rock';
+  theme: 'citadel' | 'market' | 'mill' | 'garden' | 'mage' | 'watch' | 'rock'
+    // « La Nuit des Zombies » (src/core/level-zombies.ts)
+    | 'hameau' | 'cimetiere' | 'potager' | 'chapelle';
 }
 
 export interface Bridge { id: string; from: Vec3; to: Vec3; width: number }
@@ -118,6 +120,42 @@ export interface Shop {
   fireworks: Vec3;
 }
 
+// ---------------------------------------------------------------- « La Nuit des Zombies » (docs/design/zombies.md)
+/** Weapons of the zombie world. `poings` (bare fists) is always owned; the four others are hidden in caches. */
+export type WeaponKey = 'poings' | 'epee' | 'hache' | 'arbalete' | 'baton';
+
+/** A hidden weapon: a glinting weapon rack / chest. Touch it to take the weapon (kept until the end of the run). */
+export interface WeaponCache {
+  id: string;
+  weapon: Exclude<WeaponKey, 'poings'>;
+  /** Island id. */
+  island: string;
+  /** Feet point of the cache (on solid ground). */
+  position: Vec3;
+  /** Facing of the cache's front. */
+  yaw: number;
+  /** French: where it is once found, e.g. « En haut de la Tour du Guet ». */
+  name: string;
+  /** French: a hint shown by the HUD before it is found, e.g. « Là où le guetteur surveille la nuit… ». */
+  hint: string;
+  /** Pickup radius (m) around position + 0.8 m. */
+  radius: number;
+}
+
+/** Where zombies come from. `tombe`: rises out of a grave; `bord`: climbs over the island's edge; `citrouille`: bursts out of a giant pumpkin. */
+export interface ZombieSpawn { id: string; kind: 'tombe' | 'bord' | 'citrouille'; island: string; position: Vec3; /** facing when it appears */ yaw: number }
+
+/** A heart potion on a little stand: +1 heart. Back at the start of every wave. */
+export interface HeartPickup { id: string; island: string; position: Vec3 }
+
+export interface ZombieLevel {
+  caches: WeaponCache[];
+  spawns: ZombieSpawn[];
+  potions: HeartPickup[];
+  /** Where a moon hangs (direction FROM the scene toward the moon, any length): world/ lights the night with it. */
+  moon: Vec3;
+}
+
 export interface LevelData {
   cloudY: number;
   /** Below this the player has fallen: fade out and respawn. */
@@ -134,6 +172,8 @@ export interface LevelData {
   shop: Shop;
   /** Pièces credited when the 12th crystal is taken (« Le Trésor de la Cité »). */
   finalePrize: number;
+  /** Only in « La Nuit des Zombies »: caches, zombie spawns, potions, the moon. Absent in the Cité. */
+  zombies?: ZombieLevel;
 }
 
 const island = (id: string, name: string, theme: Island['theme'], x: number, z: number, topY: number, flatRadius: number, radius: number, respawnOffset: readonly [number, number] = [0, 0]): Island =>

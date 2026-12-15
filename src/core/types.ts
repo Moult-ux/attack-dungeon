@@ -3,10 +3,12 @@
  * Owned by core — module agents must not edit this file (report needed changes instead).
  */
 import type * as THREE from 'three/webgpu';
-import type { ChestTier, LevelData } from './level';
+import type { ChestTier, LevelData, WeaponKey, ZombieSpawn } from './level';
+import type { WorldKey } from './worlds';
 import type { ItemId, PowerId, SillageId, VoileId } from './catalogue';
 
-export type { ChestTier } from './level';
+export type { ChestTier, WeaponKey } from './level';
+export type { WorldKey, WorldInfo } from './worlds';
 export type { Item, ItemId, ItemKind, PowerId, SillageId, VoileId } from './catalogue';
 
 // ---------------------------------------------------------------- quality
@@ -38,6 +40,16 @@ export interface InputState {
   jumpPressed: boolean;
   /** Which device produced the most recent input (drives UI hints). */
   lastDevice: 'keyboard' | 'touch' | 'gamepad';
+
+  // ---- « La Nuit des Zombies » (always present; nobody reads them in the Cité)
+  /** Attack button currently held (mouse left button while playing, F, gamepad X / RT, the touch « attaque » button). */
+  attackHeld: boolean;
+  /** True only during the frame the attack button went down. */
+  attackPressed: boolean;
+  /** One-shot: -1 / +1 = previous / next weapon (Q / mouse wheel / gamepad LB-RB) this frame, else 0. */
+  weaponCycle: number;
+  /** One-shot: weapon slot chosen this frame (keys 1–5 → 0–4, a tap on the weapon bar), else -1. */
+  weaponSlot: number;
 }
 
 // ---------------------------------------------------------------- collision
@@ -128,7 +140,8 @@ export interface EnvState {
 }
 
 // ---------------------------------------------------------------- game state & events
-export type GamePhase = 'loading' | 'title' | 'playing' | 'won';
+/** `lost` exists only in « La Nuit des Zombies » (no heart left); `won` there means: dawn came. */
+export type GamePhase = 'loading' | 'title' | 'playing' | 'won' | 'lost';
 
 export interface GameState {
   phase: GamePhase;
@@ -149,7 +162,7 @@ export interface GameState {
 
 // ---------------------------------------------------------------- economy: coins, chests, shop (docs/design/boutique.md)
 /** Why the purse changed. */
-export type CoinReason = 'chest' | 'loose' | 'finale' | 'purchase' | 'debug' | 'sync';
+export type CoinReason = 'chest' | 'loose' | 'finale' | 'purchase' | 'debug' | 'sync' | 'zombie';
 
 /**
  * What the player module needs to know about the shop items, and nothing more.
@@ -307,6 +320,54 @@ export interface EconomyState {
   readonly save: SaveStore;
 }
 
+// ---------------------------------------------------------------- « La Nuit des Zombies » (docs/design/zombies.md)
+export type ZombieKind = 'normal' | 'rapide' | 'costaud';
+
+/** Survival state of the zombie world (`ctx.zombies`; null in the Cité). Written only by src/zombies/. */
+export interface ZombieGameState {
+  /** Current wave, 1-based (0 before the first one starts). */
+  readonly wave: number;
+  /** Number of waves to survive (dawn comes after the last one). */
+  readonly waves: number;
+  /** `calme`: break before the next wave (countdown running); `vague`: zombies attacking; `aube`: dawn, the night is won. */
+  readonly stage: 'calme' | 'vague' | 'aube';
+  /** Seconds until the next wave while `calme`, else 0. */
+  readonly countdown: number;
+  readonly hearts: number;
+  readonly maxHearts: number;
+  /** Zombies on the map now. */
+  readonly alive: number;
+  /** Zombies still to defeat in this wave (alive + not yet spawned). */
+  readonly left: number;
+  /** Zombies defeated this run. */
+  readonly defeated: number;
+  /** Weapons owned this run, in slot order: `poings` first, then in the order they were found. */
+  readonly weapons: readonly WeaponKey[];
+  /** The weapon in hand. */
+  readonly weapon: WeaponKey;
+  /** 0..1 readiness of the weapon in hand (1 = can strike / shoot now), for the HUD. */
+  readonly ready: number;
+  /** Weapon caches found this run (ids of `level.zombies.caches`). */
+  readonly caches: ReadonlySet<string>;
+  /** The nearest cache not found yet, for a hint arrow (null when none or all found). */
+  readonly hint: { id: string; text: string; dx: number; dz: number; distance: number } | null;
+  /** Take a weapon owned this run in hand. Returns false when not owned. */
+  selectWeapon(key: WeaponKey): boolean;
+  /** Next / previous owned weapon. */
+  cycleWeapon(dir: 1 | -1): void;
+  /** New night from wave 1 (full hearts, only the fists) without reloading the page; phase back to `playing`. */
+  restart(): void;
+}
+
+/** Display data of a weapon (French). Defined in src/core/weapons.ts. */
+export interface WeaponInfo {
+  key: WeaponKey;
+  name: string;
+  description: string;
+  /** `melee`: hits in front of the hero; `distance`: shoots at the nearest zombie in front. */
+  kind: 'melee' | 'distance';
+}
+
 export interface GameEvents {
   'game:start': {};
   'game:win': { time: number };
@@ -349,6 +410,20 @@ export interface GameEvents {
   'loadout:changed': { loadout: Loadout; look: { voile: VoileId; sillage: SillageId } };
   /** A saved game arrived late (host store) and was merged: purse, items and Carnet may all have changed. */
   'save:merged': { coins: number };
+
+  // ---- « La Nuit des Zombies » (emitted by src/zombies/)
+  'zombies:wave': { wave: number; waves: number; count: number };
+  'zombies:cleared': { wave: number; waves: number; /** seconds of calm before the next wave, null after the last one */ next: number | null };
+  'zombies:won': { defeated: number; time: number };
+  'zombies:lost': { wave: number; defeated: number; time: number };
+  'zombie:spawn': { kind: ZombieKind; from: ZombieSpawn['kind']; position: THREE.Vector3 };
+  'zombie:hit': { kind: ZombieKind; position: THREE.Vector3; weapon: WeaponKey; defeated: boolean };
+  'zombie:defeated': { kind: ZombieKind; position: THREE.Vector3; defeated: number; left: number };
+  'player:attack': { weapon: WeaponKey };
+  'player:hurt': { hearts: number; maxHearts: number; position: THREE.Vector3 };
+  'player:heal': { hearts: number; maxHearts: number; position: THREE.Vector3 };
+  'weapon:found': { key: WeaponKey; cache: string; position: THREE.Vector3 };
+  'weapon:switched': { key: WeaponKey };
 }
 
 export interface EventBus {
@@ -388,6 +463,10 @@ export interface GameContext {
   quality: Quality;
   assets: Assets;
   level: LevelData;
+  /** The world this page runs (src/core/worlds.ts). `ctx.level` is that world's level. */
+  world: WorldKey;
+  /** Survival state of « La Nuit des Zombies »; null in the Cité. */
+  zombies: ZombieGameState | null;
   events: EventBus;
   input: InputState;
   collision: CollisionWorld;

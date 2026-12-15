@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import type { GameContext, GameModule } from './core/types';
 import { LEVEL } from './core/level';
+import { ZOMBIE_LEVEL } from './core/level-zombies';
+import { chooseWorld } from './core/worlds';
 import { createEventBus } from './core/events';
 import { detectQuality } from './core/quality';
 import { createAssets } from './core/assets';
@@ -17,12 +19,17 @@ import { worldModule } from './world';
 import { cityModule } from './city';
 import { uiModule, isGamePaused } from './ui';
 import { audioModule } from './audio';
+import { zombiesModule } from './zombies';
 
 async function boot() {
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui') as HTMLElement;
   const bootEl = document.getElementById('boot')!;
   const quality = detectQuality();
+  // One world per page (switching reloads): its level data, and the gameplay module that runs it.
+  const world = chooseWorld();
+  const LEVEL_DATA = world === 'zombies' ? ZOMBIE_LEVEL : LEVEL;
+  document.documentElement.dataset.monde = world;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 1200);
@@ -31,9 +38,9 @@ async function boot() {
   // The economy exists before any module: everyone may read `ctx.economy` and subscribe to its events in init().
   // Saving is best-effort (memory → window.name → localStorage → optional host store) and never awaited.
   const events = createEventBus();
-  const game: GameContext['game'] = { phase: 'loading', collected: new Set(), total: LEVEL.crystals.length, runTime: 0, freeRoam: false, start() {} };
+  const game: GameContext['game'] = { phase: 'loading', collected: new Set(), total: LEVEL_DATA.crystals.length, runTime: 0, freeRoam: false, start() {} };
   const save = createSaveStore();
-  const economy = createEconomy({ events, level: LEVEL, save, game });
+  const economy = createEconomy({ events, level: LEVEL_DATA, save, game });
   const hostSave = createHostSaveAdapter();
   if (hostSave) save.attach(hostSave);
 
@@ -41,13 +48,15 @@ async function boot() {
     canvas, uiRoot, scene, camera, quality,
     render: null as any,
     assets: createAssets(),
-    level: LEVEL,
+    level: LEVEL_DATA,
+    world,
+    zombies: null,
     events,
-    input: { move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, jumpHeld: false, jumpPressed: false, lastDevice: quality.isTouch ? 'touch' : 'keyboard' },
+    input: { move: { x: 0, y: 0 }, look: { x: 0, y: 0 }, jumpHeld: false, jumpPressed: false, attackHeld: false, attackPressed: false, weaponCycle: 0, weaponSlot: -1, lastDevice: quality.isTouch ? 'touch' : 'keyboard' },
     collision: createCollisionWorld(),
     player: {
-      position: new THREE.Vector3(...LEVEL.spawn.position), velocity: new THREE.Vector3(), yaw: LEVEL.spawn.yaw,
-      grounded: false, gliding: false, inUpdraft: false, lastIsland: 'citadel', object: null, controllable: false,
+      position: new THREE.Vector3(...LEVEL_DATA.spawn.position), velocity: new THREE.Vector3(), yaw: LEVEL_DATA.spawn.yaw,
+      grounded: false, gliding: false, inUpdraft: false, lastIsland: LEVEL_DATA.islands[0].id, object: null, controllable: false,
       teleport() {}, respawn() {},
       hero: 'fidele', heroes: [], setHero: async () => {}, showcase: false, spinFitting() {},
     },
@@ -61,9 +70,12 @@ async function boot() {
   ctx.render = await createRender(ctx);
 
   // Fixed init + update order. Do not reorder without checking ARCHITECTURE.md.
-  const modules: GameModule[] = [inputModule, gameModule, playerModule, worldModule, cityModule, uiModule, audioModule];
+  // The Cité runs `game/` (crystals, chests, shop rules); the zombie world runs `zombies/` (waves, weapons, hearts) in
+  // the same slot. Everyone else is shared and branches on `ctx.world` where the worlds differ.
+  const rules = world === 'zombies' ? zombiesModule : gameModule;
+  const modules: GameModule[] = [inputModule, rules, playerModule, worldModule, cityModule, uiModule, audioModule];
   // The simulation: frozen while the pause menu is open (input, UI and audio keep running, the frame is still drawn).
-  const simulated = new Set<GameModule>([gameModule, playerModule, worldModule, cityModule]);
+  const simulated = new Set<GameModule>([rules, playerModule, worldModule, cityModule]);
   for (const m of modules) await m.init(ctx);
   ctx.collision.build();
   for (const m of modules) m.start?.(ctx);
@@ -104,6 +116,7 @@ async function boot() {
     for (const m of modules) if (!paused || !simulated.has(m)) m.update?.(dt, ctx);
     // End of frame: one-shot input values are consumed.
     ctx.input.jumpPressed = false;
+    ctx.input.attackPressed = false; ctx.input.weaponCycle = 0; ctx.input.weaponSlot = -1;
     ctx.input.look.x = 0; ctx.input.look.y = 0;
     if (ctx.cameraOverride) {
       camera.position.copy(ctx.cameraOverride.position);
