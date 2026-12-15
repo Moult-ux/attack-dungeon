@@ -57,6 +57,8 @@ class Fidele implements HeroModel {
   private readonly bodyMaterial: THREE.MeshStandardNodeMaterial;
   private readonly inkMaterial: THREE.MeshBasicNodeMaterial;
   private readonly faceShift = uniform(new THREE.Vector2(0, 0));
+  /** « La Nuit des Zombies »: the weapon hangs here (KayKit handslot frame, see HeroModel.weaponMount). */
+  readonly weaponMount = new THREE.Object3D();
   private readonly greyKeep = uniform(new THREE.Color(1, 1, 1));
 
   constructor(private readonly ctx: GameContext) {
@@ -143,6 +145,13 @@ class Fidele implements HeroModel {
     const palmL = anchor(BONE.handL, J.hand, J.palm), palmR = anchor(BONE.handR, J.hand, J.palm, true);
     const head = anchor(BONE.head, J.head, J.headCentre);
     const soleL = anchor(BONE.footL, J.foot, J.sole), soleR = anchor(BONE.footR, J.foot, J.sole, true);
+    // In the bind pose the fist hangs with its thumb side forward: the blade (+Y of the mount) points ahead, the
+    // crossbow's front (+Z) down along the fingers. Scale: a sword of ≈ 0.95 m.
+    this.weaponMount.name = 'hero-weapon-mount';
+    // (rolled a little: in the guard pose the blade stands up and leans out to the right, clear of the face)
+    this.weaponMount.rotation.set(Math.PI / 2 - 0.15, 0, 0.65);
+    this.weaponMount.scale.setScalar(0.55);
+    palmR.add(this.weaponMount);
 
     // ---------------------------------------------------------------- animation; the grips go where the hands are
     this.anim = new Animator(bones);

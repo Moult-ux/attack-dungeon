@@ -34,9 +34,9 @@
  *   dispose()         once, after the root has left the scene.
  */
 import type * as THREE from 'three/webgpu';
-import type { GameContext, HeroInfo, HeroKey } from '../../core/types';
+import type { GameContext, HeroInfo, HeroKey, WeaponKey } from '../../core/types';
 
-export type { HeroInfo, HeroKey };
+export type { HeroInfo, HeroKey, WeaponKey };
 
 /**
  * Everything a hero may react to, for ONE frame. The same object is reused every frame: read it, never keep it
@@ -84,7 +84,23 @@ export interface HeroFrame {
   cheering: boolean;
   /** Sky mood 0 = bright midday · 0.7 = golden hour · 1 = dusk. Rim light, glow, emissive eyes… must look right at all three. */
   timeOfDay: number;
+  /**
+   * « La Nuit des Zombies » only (always null in the Cité): the weapon in hand. `poings` = bare fists (nothing drawn);
+   * the other weapons are drawn by the player module in `weaponMount` — the hero only adapts its pose (hold the weapon
+   * up, the right arm swings less while running).
+   */
+  weapon: WeaponKey | null;
+  /**
+   * One-shot: an attack starts this frame with `weapon` — play the strike for about `ATTACK_TIME[weapon]` seconds:
+   * `poings` a punch (alternate the fists), `epee` a quick slash across the front, `hache` a big two-handed swing held
+   * out to the side (the player module spins the whole hero round once through `yaw`), `arbalete` arm raised straight
+   * ahead + recoil, `baton` a forward thrust of the staff (a cast). A new attack may start before the last one ended.
+   */
+  attack: boolean;
 }
+
+/** How long each attack pose lasts (s); the zombies module lands the blow at about 40 % of it. */
+export const ATTACK_TIME: Readonly<Record<WeaponKey, number>> = { poings: 0.3, epee: 0.32, hache: 0.5, arbalete: 0.28, baton: 0.42 };
 
 /** Controller speeds heroes can calibrate their cycles against (m/s). */
 export const HERO_SPEED = { walk: 2.6, run: 7, glide: 12, jump: 11.5, glideSink: 2.2 } as const;
@@ -127,6 +143,14 @@ export interface HeroModel {
   update(frame: HeroFrame): void;
   /** Fills and returns `out`. Must not allocate. */
   getAnchor(anchor: HeroAnchor, out: THREE.Vector3): THREE.Vector3;
+  /**
+   * « La Nuit des Zombies »: an empty bound to the RIGHT hand, where the player module hangs the weapon in hand. Its
+   * frame is the one of KayKit's `handslot` bones, which the weapon models (public/assets/zombies.glb) are authored
+   * for: origin in the fist, +Y along the grip toward the blade (out of the thumb side of the fist), +Z toward the
+   * front of a crossbow (along the fingers), 1 unit = what suits the hero (Le Fidèle: ≈ 0.55 m, the Mage: 0.78 × 0.82).
+   * Optional: a hero without one simply shows no weapon.
+   */
+  readonly weaponMount?: THREE.Object3D;
   /** 0 = glider folded (hidden) … 1 = fully open; may overshoot 1 while it pops. Trails only stream above 0.8. */
   readonly gliderAmount: number;
   /**

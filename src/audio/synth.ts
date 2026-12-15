@@ -441,4 +441,159 @@ export class Synth {
   launch(when = 0, loud = 1): void {
     this.puff('bandpass', 700, 2400, 2.5, when, 0.6, 0.05 * loud, 0.25);
   }
+
+  // ---------------------------------------------------------------- « La Nuit des Zombies » (docs/design/zombies.md)
+  /**
+   * A comic zombie groan, « euuuh… »: a buzzy voice through two vowel formants, sliding down with a wobble.
+   * `kind`: 0 normal, 1 rapide (higher, shorter), 2 costaud (deep, long). `loud` 0..1 (distance).
+   */
+  groan(kind: number, loud: number, when = 0): void {
+    const k = Math.max(0, Math.min(1, loud));
+    if (k < 0.03) return;
+    const ac = this.ac, t = ac.currentTime + when;
+    const f0 = [118, 185, 78][kind] * (0.9 + Math.random() * 0.2), dur = [0.95, 0.55, 1.25][kind];
+    const o = ac.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0 * 1.08, t);
+    o.frequency.exponentialRampToValueAtTime(f0 * 1.15, t + dur * 0.25);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.78, t + dur);
+    const vib = ac.createOscillator(); vib.frequency.value = 5.5 + Math.random() * 2;
+    const depth = ac.createGain(); depth.gain.value = f0 * 0.04;
+    vib.connect(depth).connect(o.frequency);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09 * k, t + 0.08);
+    g.gain.setValueAtTime(0.09 * k, t + dur * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+    o.connect(lp);
+    // « eu » → « uh »: the first formant closes as the groan dies
+    for (const [f, q, gain] of [[520, 5, 1], [1100, 7, 0.45]] as const) {
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
+      bp.frequency.setValueAtTime(f * 1.1, t); bp.frequency.exponentialRampToValueAtTime(f * 0.75, t + dur);
+      const fg = ac.createGain(); fg.gain.value = gain;
+      lp.connect(bp).connect(fg).connect(g);
+    }
+    g.connect(this.bus);
+    o.start(t); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+  }
+
+  /** A blow lands on a zombie: a cartoon « tchac », bigger for the axe and the fireball. */
+  zombieHit(big: boolean, when = 0): void {
+    const k = big ? 1 : 0.7;
+    this.puff('lowpass', 2600, 300, 0.8, when, 0.1, 0.28 * k, 0.002, 0);
+    this.tone('sine', 210, 70, when, 0.13, 0.3 * k, 0.003);
+    this.tone('square', 900, 500, when, 0.04, 0.03 * k, 0.001);
+  }
+
+  /** Defeat: « plop ! » and a little sparkle. */
+  zombiePop(when = 0): void {
+    this.tone('sine', 360, 1250, when, 0.09, 0.2, 0.002);
+    this.tone('sine', 700, 180, when + 0.06, 0.14, 0.08, 0.002);
+    this.puff('bandpass', 900, 3200, 1.2, when, 0.18, 0.12, 0.004);
+    this.bell(degree(12 + Math.floor(Math.random() * 3)), when + 0.08, 0.05, 0.6, 0.3);
+  }
+
+  /** The swish of a weapon (0 fists, 1 sword, 2 axe). */
+  swing(kind: number, when = 0): void {
+    if (kind === 0) { this.puff('bandpass', 900, 1700, 1.4, when, 0.09, 0.09, 0.01); return; }
+    if (kind === 1) { this.puff('bandpass', 1400, 4200, 2.2, when, 0.16, 0.14, 0.02); this.tone('sine', 1800, 2600, when, 0.06, 0.012, 0.005); return; }
+    this.puff('bandpass', 500, 2200, 1.6, when, 0.36, 0.2, 0.08);
+    this.puff('bandpass', 2000, 700, 1.6, when + 0.2, 0.22, 0.1, 0.03);
+  }
+
+  /** The crossbow: « tchouc » — a string twang and a click. */
+  crossbow(when = 0): void {
+    this.tone('triangle', 680, 240, when, 0.12, 0.12, 0.002);
+    this.puff('highpass', 3000, 5000, 1, when, 0.04, 0.08, 0.001);
+    this.puff('bandpass', 1800, 900, 2, when + 0.02, 0.12, 0.05, 0.01);
+  }
+
+  /** The magic staff: a fireball « fwouuh » with a sparkle. */
+  fireball(when = 0): void {
+    this.puff('lowpass', 300, 2400, 0.9, when, 0.35, 0.22, 0.04, 1);
+    this.tone('sine', 220, 520, when, 0.25, 0.06, 0.02);
+    this.bell(degree(14), when + 0.03, 0.035, 0.5, 0.3);
+  }
+
+  /** A bolt hits something (« toc »), a fireball bursts (« pouf »). */
+  impact(fire: boolean, when = 0): void {
+    if (!fire) { this.tone('triangle', 520, 300, when, 0.05, 0.06, 0.001); this.puff('bandpass', 1500, 900, 3, when, 0.04, 0.06, 0.001); return; }
+    this.tone('sine', 130, 45, when, 0.3, 0.3, 0.004);
+    this.puff('lowpass', 1800, 160, 0.6, when, 0.45, 0.28, 0.006, 1);
+    for (let i = 0; i < 6; i++) this.puff('highpass', 4000 + Math.random() * 2500, 6000, 0.7, when + 0.05 + Math.random() * 0.3, 0.03, 0.04, 0.003);
+  }
+
+  /** A zombie comes out: 0 a grave (earth rumbling), 1 a pumpkin (« splotch »), 2 an edge (a scrape). */
+  zombieSpawn(kind: number, loud: number, when = 0): void {
+    const k = Math.max(0, Math.min(1, loud));
+    if (k < 0.03) return;
+    if (kind === 0) { this.puff('lowpass', 260, 90, 0.7, when, 0.9, 0.25 * k, 0.15, 1); this.tone('sine', 60, 42, when, 0.8, 0.12 * k, 0.1); }
+    else if (kind === 1) { this.tone('sine', 300, 80, when, 0.16, 0.25 * k, 0.002); this.puff('lowpass', 2200, 260, 0.8, when, 0.25, 0.25 * k, 0.003, 0); }
+    else { this.puff('bandpass', 700, 1300, 3, when, 0.35, 0.1 * k, 0.05); this.puff('bandpass', 1300, 600, 3, when + 0.45, 0.25, 0.08 * k, 0.03); }
+  }
+
+  /** The hero is touched: « bonk ! » and a little falling « oh ». */
+  hurt(when = 0): void {
+    this.tone('sine', 420, 160, when, 0.14, 0.3, 0.002);
+    this.puff('bandpass', 1200, 500, 2, when, 0.06, 0.15, 0.001);
+    this.tone('triangle', 520, 300, when + 0.08, 0.3, 0.07, 0.03);
+  }
+
+  /** A heart potion: three bright rising bells. */
+  heal(when = 0): void {
+    [0, 2, 4].forEach((d, i) => this.bell(degree(9 + d), when + i * 0.07, 0.07, 0.9, 0.35));
+    this.puff('highpass', 5000, 8000, 0.6, when, 0.3, 0.03, 0.02);
+  }
+
+  /** A weapon found: the latch, a royal ta-da and a fanfare. */
+  weaponFound(when = 0): void {
+    this.chestPop('royal', when);
+    this.fanfare(when + 0.45);
+  }
+
+  /** A wave begins: a low horn, twice (three times for the last wave). */
+  horn(last: boolean, when = 0): void {
+    const n = last ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      this.brass(semi(-12), when + i * 0.55, 0.42, 0.11);
+      this.brass(semi(-5), when + i * 0.55, 0.42, 0.07);
+    }
+    this.tone('sine', 98, 98, when, 0.4 + 0.55 * (n - 1), 0.08, 0.05);
+  }
+
+  /** A wave cleared: a bright little jingle. */
+  cleared(when = 0): void {
+    [0, 2, 4, 7].forEach((d, i) => this.bell(degree(10 + d), when + i * 0.09, 0.07, i === 3 ? 1.4 : 0.6, 0.35));
+  }
+
+  /** Dawn: a cheerful rooster « co-co-ri-co ! », then the big chord. */
+  dawn(when = 0): void {
+    const ac = this.ac;
+    const notes: readonly (readonly [number, number, number, number])[] = [[0, 620, 700, 0.13], [0.17, 640, 720, 0.13], [0.34, 820, 900, 0.16], [0.56, 900, 620, 0.55]];
+    for (const [w, f0, f1, dur] of notes) {
+      const t = ac.currentTime + when + w;
+      const o = ac.createOscillator(); o.type = 'square';
+      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 1.5;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.02);
+      g.gain.setValueAtTime(0.06, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(bp).connect(g).connect(this.bus);
+      const send = ac.createGain(); send.gain.value = 0.3; g.connect(send).connect(this.echo);
+      o.start(t); o.stop(t + dur + 0.05);
+    }
+    this.fanfare(when + 1.3);
+  }
+
+  /** Caught: a comic sad trombone, « wah wah wah waaah ». */
+  sadTrombone(when = 0): void {
+    [[-2, 0.32], [-3, 0.32], [-4, 0.32], [-5, 1.1]].forEach(([n, d], i) => this.brass(semi(n - 12), when + i * 0.36, d, 0.09));
+  }
+
+  /** A cricket in the night grass. */
+  cricket(when = 0): void {
+    const f = 4200 + Math.random() * 600;
+    for (let i = 0; i < 3; i++) this.tone('sine', f, f, when + i * 0.045, 0.03, 0.012, 0.004);
+  }
 }

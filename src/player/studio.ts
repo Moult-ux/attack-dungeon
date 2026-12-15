@@ -61,7 +61,7 @@ export class Studio {
   private readonly frame: HeroFrame = {
     dt: 0, time: 0, position: new THREE.Vector3(), yaw: 0, velocity: new THREE.Vector3(), speed: 0,
     grounded: true, airTime: 0, gliding: false, inUpdraft: false, turnRate: 0, sliding: false, dead: false,
-    jumped: false, landed: 0, gliderOpened: false, warped: false, cheering: false, timeOfDay: 0,
+    jumped: false, landed: 0, gliderOpened: false, warped: false, cheering: false, timeOfDay: 0, weapon: null, attack: false,
   };
   private readonly box = new THREE.Box3();
   private readonly corner = new THREE.Vector3();
