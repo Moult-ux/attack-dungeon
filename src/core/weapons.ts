@@ -1,6 +1,7 @@
 /**
  * Weapons of « La Nuit des Zombies »: display data only (French). How hard they hit, their reach and cadence are
- * gameplay tuning (src/zombies/). Slot order = this order. Owned by core.
+ * gameplay tuning (src/zombies/). This is the display order of descriptions; the weapon bar's slots (and keys 1–5)
+ * follow `ctx.zombies.weapons` (fists first, then in the order found). Owned by core.
  */
 import type { WeaponInfo, WeaponKey } from './types';
 

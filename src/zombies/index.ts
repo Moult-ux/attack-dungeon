@@ -14,8 +14,8 @@
  *
  * Input (ctx.input, written by src/input): `attackPressed` / `attackHeld` (holding repeats at the weapon's cadence;
  * a press a little early is remembered for 0.15 s), `weaponCycle` (±1 = next / previous owned weapon),
- * `weaponSlot` (0–4 = the slots of src/core/weapons.ts WEAPONS: poings, épée, hache, arbalète, bâton — ignored when
- * that weapon is not owned yet).
+ * `weaponSlot` (0–4 = an index into `ctx.zombies.weapons`, i.e. the slots of the HUD's weapon bar: the fists, then the
+ * weapons in the order they were found — ignored when that slot is still empty).
  *
  * Debug / tests — `window.__zombies`:
  *   state()               compact JSON of the night (wave, stage, countdown, hearts, alive, left, defeated, weapons…)
@@ -310,7 +310,7 @@ function pickups(ctx: GameContext): void {
 
 function handleInput(ctx: GameContext, dt: number): void {
   const input = ctx.input;
-  if (input.weaponSlot >= 0 && input.weaponSlot < WEAPONS.length) selectWeapon(ctx, WEAPONS[input.weaponSlot].key);
+  if (input.weaponSlot >= 0 && input.weaponSlot < S.weapons.length) selectWeapon(ctx, S.weapons[input.weaponSlot]);
   if (input.weaponCycle) state.cycleWeapon(input.weaponCycle > 0 ? 1 : -1);
   const can = ctx.player.controllable && ctx.game.phase === 'playing';
   if (!can) { S.buffered = 0; return; }
