@@ -1,7 +1,8 @@
 /**
  * Third-person camera rig: spring arm with collision, auto-recentring, glide pull-back, portrait-aware FOV,
  * cinematic orbits for the title and win screens, a close-up of the hero on the title screen while the hero picker is
- * used (`ctx.player.showcase`), eased transitions between all of them.
+ * used (`ctx.player.showcase`), the framing of the shop screen (`level.shop.camera`, landscape or portrait), eased
+ * transitions between all of them.
  *
  * Yaw convention (same as the stub it replaces): the camera sits at pivot + (sin yaw, ·, cos yaw) · distance,
  * so it LOOKS along (-sin yaw, -cos yaw). `look.x > 0` turns the view to the right.
@@ -23,6 +24,9 @@ const FOV_CLOSE = 40;
 /** Horizontal field of view never drops below this (tall phone screens widen the vertical FOV instead). */
 const MIN_HFOV = (52 * Math.PI) / 180;
 const MAX_VFOV = 92;
+
+/** Shop framing: vertical FOV of the fitting room (landscape) and how much higher than `level.shop.camera` it aims (m). */
+const SHOP_FOV = 68, SHOP_LIFT = 0.75, SHOP_LIFT_PORTRAIT = -0.3;
 
 const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
@@ -59,6 +63,9 @@ export class CameraRig {
   private wasDead = false;
   private initialised = false;
   private lastNow = 0;
+  /** The shop screen is open: the camera frames the fitting room (`level.shop.camera`). */
+  private shopping = false;
+  private shopTime = 0;
 
   private readonly dir = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
@@ -117,15 +124,30 @@ export class CameraRig {
       }
     }
 
+    // Shop screen: ease to its framing; back to a chase camera that starts where the shop camera stood.
+    const shopping = ctx.economy.shop.open && phase !== 'title' && phase !== 'loading';
+    if (shopping !== this.shopping) {
+      this.shopping = shopping;
+      this.fromPos.copy(cam.position); this.fromTarget.copy(this.target); this.fromFov = this.fovBase;
+      this.blend = 0;
+      this.blendTime = shopping ? 1.1 : 0.9;
+      this.shopTime = 0;
+      if (!shopping) this.leaveShop(ctrl);
+    }
+
     let fov = FOV;
-    if (closeUp) {
+    if (shopping) {
+      this.updateShop(dt, ctx);
+      fov = SHOP_FOV;
+    } else if (closeUp) {
       fov = FOV_CLOSE;
       this.updateCloseUp(ctx, ctrl);
     } else if (phase === 'title' || phase === 'loading') {
       fov = FOV_TITLE;
       this.updateTitle(dt, ctx);
     } else {
-      fov = this.updateFollow(dt, ctx, ctrl, phase === 'won');
+      // The victory orbit lasts until the win card is dismissed; then the chase camera comes back (free roam).
+      fov = this.updateFollow(dt, ctx, ctrl, phase === 'won' && !ctx.game.freeRoam);
     }
 
     // Eased hand-over between modes.
@@ -150,6 +172,34 @@ export class CameraRig {
     const vFromH = (2 * Math.atan(Math.tan(MIN_HFOV / 2) / cam.aspect) * 180) / Math.PI;
     if (vFromH > v) v = Math.min(MAX_VFOV, vFromH + (fov - FOV) * 0.6);
     if (Math.abs(cam.fov - v) > 0.01) { cam.fov = v; cam.updateProjectionMatrix(); }
+  }
+
+  // ------------------------------------------------------------------ shop screen: the fitting room
+  private updateShop(dt: number, ctx: GameContext): void {
+    const shop = ctx.level.shop.camera;
+    const portrait = ctx.camera.aspect < 1;
+    const c = portrait ? shop.portrait : shop;
+    this.shopTime += dt;
+    // `level.shop.camera` frames a hero standing on the rug; in the fitting room it hovers with the 4.5 m wing open
+    // (crest 3.4 m above the grass). The lens cannot back off (the maypole and its lanterns stand right behind it),
+    // so it aims a little higher and opens the field of view instead (see SHOP_FOV).
+    const lift = portrait ? SHOP_LIFT_PORTRAIT : SHOP_LIFT;
+    this.target.set(c.target[0], c.target[1] + lift, c.target[2]);
+    // A barely perceptible breathing drift keeps the picture alive while the player reads the cards.
+    const t = this.shopTime;
+    this.pos.set(c.position[0] + Math.sin(t * 0.37) * 0.1, c.position[1] + Math.sin(t * 0.29) * 0.05, c.position[2] + Math.cos(t * 0.31) * 0.1);
+    this.lookIdle = 0;
+  }
+
+  /** Leaving the shop: the chase camera takes over from the shop camera's side of the hero (a short dolly, no swing). */
+  private leaveShop(ctrl: PlayerController): void {
+    const p = ctrl.renderPos;
+    this.pivot.set(p.x, p.y + this.pivotHeight, p.z);
+    this.yaw = Math.atan2(this.pos.x - p.x, this.pos.z - p.z);
+    this.pitch = PITCH_DEFAULT;
+    this.distance = DIST;
+    this.lookIdle = 0;
+    this.glideK = 0;
   }
 
   // ------------------------------------------------------------------ title: slow orbit around citadel & belfry

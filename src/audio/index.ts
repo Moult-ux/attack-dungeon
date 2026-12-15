@@ -12,6 +12,14 @@ let muted = false;
 let failed = false;
 let birdTimer = 6;
 let ambienceIn = 0;
+// treasure cues (docs/design/boutique.md § 9)
+let songIn = 0;
+let rattleWas = false;
+let dingStep = 0, lastDing = -1, dingBurst = 0;
+let tingTrail = '', tingStep = 0, lastTing = -1;
+let lastHoot = -100;
+/** Seconds between two coin « dings » at most (≤ 14 per second). */
+const DING_GAP = 1 / 14;
 
 // The mute preference is listened to from module load, not from init(): the interface module broadcasts the stored
 // preference during ITS init, which runs before ours.
@@ -57,6 +65,36 @@ export const sfx = {
   fanfare(delay: number): void { if (live()) try { synth!.fanfare(delay); } catch { /* ignore */ } },
 };
 
+/**
+ * « Chant du coffre » (closed chest within 14 m: a music box every 2.5 s, louder when closer — heard through walls)
+ * and the rattle (within 3 m, in time with the chest's visible hops: same phase as economy/chests.ts). Polled with
+ * the ambience, ten times a second; one voice.
+ */
+function treasureAmbience(ctx: GameContext): void {
+  const s = synth!;
+  const phase = ctx.game.phase;
+  if ((phase !== 'playing' && phase !== 'won') || ctx.economy.shop.open) { rattleWas = false; return; }
+  const p = ctx.player.position, chests = ctx.level.chests, opened = ctx.economy.opened;
+  let best = -1, bestD = 14;
+  for (let i = 0; i < chests.length; i++) {
+    const c = chests[i];
+    if (opened.has(c.id)) continue;
+    const d = Math.hypot(c.position[0] - p.x, c.position[1] + 0.5 - (p.y + 0.9), c.position[2] - p.z);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  songIn -= 0.1;
+  if (best < 0) { rattleWas = false; return; }
+  if (songIn <= 0) {
+    songIn = 2.5;
+    const k = 1 - bestD / 14;
+    s.chestSong(0.25 + 0.75 * k * k);
+  }
+  const chestPhase = (best * 2.399) % (Math.PI * 2);
+  const hop = bestD < 3 && Math.sin(ctx.elapsed * 2.7 + chestPhase * 4) > 0.7;
+  if (hop && !rattleWas) s.rattle(Math.min(1, (3 - bestD) / 1.2));
+  rattleWas = hop;
+}
+
 export const audioModule: GameModule = {
   init(ctx: GameContext) {
     const play = (fn: (s: Synth) => void) => { if (live()) try { fn(synth!); } catch { /* ignore */ } };
@@ -80,12 +118,58 @@ export const audioModule: GameModule = {
     // --- game events
     const ev = ctx.events;
     ev.on('crystal:collected', (e) => play((s) => s.chime(e.count, e.total)));
-    ev.on('player:jump', () => play((s) => s.jump()));
+    ev.on('player:jump', (e) => play((s) => (e.air ? s.airJump() : s.jump())));
     ev.on('player:land', (e) => play((s) => s.thump(e.speed)));
     ev.on('player:glide', (e) => play((s) => s.whoosh(e.on)));
     ev.on('player:updraft', () => play((s) => s.updraft()));
     ev.on('player:fall', () => play((s) => s.fall()));
     ev.on('player:respawn', () => play((s) => s.respawn(0.15)));
+
+    // --- treasure & shop
+    const airborne = new Set(ctx.level.chests.filter((c) => c.airborne).map((c) => c.id));
+    ev.on('chest:opened', (e) => play((s) => {
+      s.latch();
+      s.chestPop(e.tier, 0.25);
+      if (airborne.has(e.id)) s.balloonPop(0.25);
+    }));
+    ev.on('coin:landed', (e) => play((s) => {
+      const now = ctx.elapsed;
+      if (now - lastDing > 0.6) { dingStep = 0; dingBurst = 0; }
+      dingBurst += e.n;
+      if (now - lastDing >= DING_GAP || e.left === 0) {
+        s.coinDing(dingStep);
+        dingStep += 1;
+        lastDing = now;
+      }
+      if (e.left === 0 && dingBurst > 3) { s.coinChord(0.08); dingBurst = 0; }
+    }));
+    ev.on('coin:taken', (e) => play((s) => {
+      const now = ctx.elapsed, trail = e.id.replace(/_\d+$/, '');
+      if (trail !== tingTrail || now - lastTing > 2) tingStep = 0; else tingStep++;
+      tingTrail = trail; lastTing = now;
+      s.coinTing(tingStep);
+    }));
+    ev.on('shop:near', (e) => {
+      if (!e.near || ctx.elapsed - lastHoot < 20) return;
+      lastHoot = ctx.elapsed;
+      play((s) => s.hoot(0.1));
+    });
+    ev.on('shop:opened', () => play((s) => s.shopBell()));
+    ev.on('shop:closed', () => play((s) => s.shopClose()));
+    let worn = `${ctx.economy.loadout.voile}|${ctx.economy.loadout.sillage}|${ctx.economy.loadout.powers.size}`;
+    let tried = `${ctx.economy.look.voile}|${ctx.economy.look.sillage}`;
+    ev.on('loadout:changed', (e) => {
+      const w = `${e.loadout.voile}|${e.loadout.sillage}|${e.loadout.powers.size}`, t = `${e.look.voile}|${e.look.sillage}`;
+      const changedWorn = w !== worn, changedLook = t !== tried;
+      worn = w; tried = t;
+      // only the shop's own gestures make a sound (a reset or a merged save stays quiet; a purchase has its ka-ching)
+      if (!ctx.economy.shop.open) return;
+      if (changedWorn) play((s) => s.swish());
+      else if (changedLook) play((s) => s.tick());
+    });
+    ev.on('shop:bought', () => play((s) => s.kaching()));
+    ev.on('shop:refused', () => play((s) => s.bop()));
+    ev.on('save:merged', () => play((s) => s.twinkle()));
   },
 
   update(dt: number, ctx: GameContext) {
@@ -107,6 +191,7 @@ export const audioModule: GameModule = {
           else if (!p.grounded) wind += Math.min(0.45, speed / 45);
         }
         synth.setAmbience(Math.min(1, wind), glide, playing && p.inUpdraft);
+        if (!muted) treasureAmbience(ctx);
       }
 
       // A bird now and then while standing in the sun.

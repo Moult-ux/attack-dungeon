@@ -38,6 +38,11 @@ export function createKeyboard(ctx: GameContext, isActive: () => boolean): Keybo
       const onButton = (e.target as HTMLElement | null)?.tagName === 'BUTTON';
       if (!onButton && inputBridge.onConfirm(true)) { e.preventDefault(); return; }
     }
+    if (code === 'KeyE' && !e.repeat) {
+      ctx.input.lastDevice = 'keyboard';
+      if (inputBridge.onInteract?.()) e.preventDefault();
+      return;
+    }
     if (!GAME_KEYS.has(code)) return;
     learnLabel(code, e.key);
     // Keep the page from scrolling, and a focused HUD button from being "clicked" by Space.

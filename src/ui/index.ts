@@ -11,12 +11,14 @@ import { createFx, type Fx } from './fx';
 import { createHints } from './hints';
 import { createPause, type PauseMenu } from './pause';
 import { createWin, type WinScreen } from './win';
+import { createShopUi, type ShopUi } from './shop';
 import { broadcastMute, enterFullscreen, prefs } from './prefs';
 import { rotateIcon } from './icons';
 import './ui.css';
 
 let root: HTMLElement;
 let title: TitleScreen, hud: Hud, fx: Fx, pause: PauseMenu, win: WinScreen;
+let shop: ShopUi;
 let hints: ReturnType<typeof createHints>;
 let rotateEl: HTMLElement;
 
@@ -59,7 +61,7 @@ function setPaused(ctx: GameContext, on: boolean): void {
     pause.open(ctx.input.lastDevice);
   } else {
     pause.close();
-    inputBridge.blocked = win.isOpen;
+    inputBridge.blocked = win.isOpen || shop.isOpen;
     if (wasLocked && ctx.input.lastDevice === 'keyboard') inputBridge.requestPointerLock();
   }
   root.classList.toggle('cp-paused', on);
@@ -89,6 +91,7 @@ export const uiModule: GameModule = {
     title = createTitle(ctx, () => play(true));
     inputBridge.onConfirm = (fromGesture) => {
       if (ctx.game.phase === 'title' && !started) return play(fromGesture);
+      if (shop?.bagOpen) return false; // « Mon sac » over the pause menu: A / Enter act on its focused card
       if (pause.isOpen) { setPaused(ctx, false); return true; }
       return false;
     };
@@ -103,13 +106,21 @@ export const uiModule: GameModule = {
     root.appendChild(title.el);
 
     pause = createPause(ctx, () => setPaused(ctx, false), () => title.syncMute());
-    // "Admirer la vue": the card goes away and so do the counters — a clean view of the lit city.
-    win = createWin(ctx, () => { win.close(); root.classList.remove('cp-win-open'); root.classList.add('cp-admire'); inputBridge.blocked = pause.isOpen; });
+    // "Admirer la vue": the card goes away and so do the counters — a clean view of the lit city. From then on the
+    // player roams freely under the dusk sky (chests and the shop still work): see GameState.freeRoam.
+    win = createWin(ctx, () => { win.close(); root.classList.remove('cp-win-open'); root.classList.add('cp-admire'); inputBridge.blocked = pause.isOpen; ctx.game.freeRoam = true; });
     root.append(pause.el, win.el);
+
+    // Purse, « Boutique » prompt and shop screen (src/ui/shop/). The shop is not a pause: the world keeps living.
+    shop = createShopUi(ctx, { root, hud, setBlocked: (on) => { inputBridge.blocked = on || pause.isOpen || win.isOpen; if (on) inputBridge.exitPointerLock(); } });
+    inputBridge.onInteract = () => !pause.isOpen && !win.isOpen && shop.interact();
 
     inputBridge.onPause = () => {
       if (ctx.game.phase !== 'playing' && ctx.game.phase !== 'won') return;
       if (win.isOpen) return;
+      if (shop.bagOpen) { shop.closeBag(); return; } // Esc closes « Mon sac », back to the pause menu
+      // Esc closes the shop first (never both the shop and the pause menu).
+      if (shop.isOpen && !pause.isOpen) { shop.close(); return; }
       // Esc with the mouse captured can arrive twice (lost capture, then the key): never let the pair cancel out.
       if (pause.isOpen && performance.now() - pausedAt < 400) return;
       setPaused(ctx, !pause.isOpen);
@@ -213,6 +224,7 @@ export const uiModule: GameModule = {
         }
       }
       hints.update(dt, phase === 'playing' && !inputBridge.blocked);
+      shop.update(dt);
     }
 
     // Portrait on a phone: a discreet nudge that fades by itself.

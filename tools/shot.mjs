@@ -42,9 +42,9 @@ const sizes = { desktop: [1280, 720], mobile: [844, 390], portrait: [390, 844] }
 const [w, h] = opt('size') ? String(opt('size')).split('x').map(Number) : sizes[device] ?? sizes.desktop;
 const touch = device !== 'desktop';
 
-// Chromium refuses a few ports in this range (IRC: 6665-6669, 6697) with ERR_UNSAFE_PORT.
+// Chromium refuses a few ports in this range (X11 6000, SANE 6566, IRC 6665-6669, 6697) with ERR_UNSAFE_PORT.
 let port = 5200 + Math.floor(Math.random() * 2000);
-if ((port >= 6665 && port <= 6669) || port === 6697) port += 40;
+if (port === 6000 || port === 6566 || (port >= 6665 && port <= 6669) || port === 6697) port += 40;
 const server = opt('dist')
   ? await preview({ root, build: { outDir: opt('outdir', 'dist') }, preview: { port, strictPort: false }, logLevel: 'silent' })
   : await createServer({ root, server: { port, strictPort: false, hmr: false }, logLevel: 'silent', clearScreen: false });

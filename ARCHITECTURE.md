@@ -28,10 +28,13 @@ midday toward a golden dusk; the last one triggers a finale. Main inspiration: F
 | `src/player/`, `src/physics/`, `public/assets/characters/` | player | collision world, controller, camera, effects, studio, hero contract + shared hero helpers |
 | `src/player/heroes/<key>/` (`fidele`, `mage`) | one author per hero | the visual character: model, materials, animation (see "Heroes") |
 | `src/input/`, `src/ui/`, `public/assets/ui/` | interface | keyboard/mouse/gamepad/touch, HUD, title & win screens, hero picker |
+| `src/ui/shop/` | boutique-ui | purse pill, « Boutique » prompt, shop screen, Carnet (see "Treasure") |
 | `src/game/`, `src/audio/` | gameplay | crystals, updrafts (visuals), progression, finale, synthesised audio |
+| `src/game/economy/` | economie | purse rules, SaveStore, chests, coins, hints (see "Treasure") |
+| `src/core/catalogue.ts`, `src/core/host-save.ts` | core (lead) | shop items as data; the host-store adapter slot |
 
 `src/core/types.ts` is **the contract** and `src/core/level.ts` is the **single source of truth** for gameplay
-positions (islands, bridges, updrafts, crystals, tower, spawn). Read both first. If you need a change there,
+positions (islands, bridges, updrafts, crystals, tower, spawn, chests, loose coins, shop). Read both first. If you need a change there,
 do not edit: put it in your final report (`contractRequests`).
 
 Each module exports one `GameModule` (see `src/main.ts` for names and order). Init order = update order:
@@ -86,6 +89,44 @@ cheering, timeOfDay) and calls `hero.update(frame)`; the effects then ask `hero.
   neutral backdrop under the real sun / sky light / shadows / post-processing, and forces poses with synthetic
   `HeroFrame`s. `tools/hero-sheet.mjs` photographs it into a character sheet (see Tools).
 
+## Treasure: chests, coins and the shop « Chez Chouette »
+Full design, tables and test plan: **`docs/design/boutique.md`**. The short version of the contract:
+- **Data** — `level.chests` (18, tiers `bois` 10 / `dore` 25 / `royal` 50 in `CHEST_TIERS`; `airborne` = hangs under a
+  balloon, no collider; `reward` = an exclusive item), `level.looseCoins` (three trails), `level.perches` (plank nests
+  city/ builds on two rock needles), `level.shop` (stage, merchant, rug + radii, fitting spot, cameras, clear radius,
+  fireworks point), `level.finalePrize`. `src/core/catalogue.ts`: `CATALOGUE` — voiles (glider palettes), sillages
+  (trail styles), pouvoirs (`PowerEffect`), fête — with French names, descriptions, prices. Item ids are
+  `'<kind>:<key>'`. Heroes are never shop items.
+- **State** — `ctx.economy` (`EconomyState`, created by `main.ts` before any `init()`, implemented in
+  `src/game/economy/state.ts`): purse (`coins` = `earned` − `spent`), `inFlight` (credited coins still flying: the HUD
+  shows `coins − inFlight`), chests `opened` / `found` / loose coins `taken`, `owned`, `loadout` (equipped voile and
+  sillage, active powers, `mods { runSpeed, glideSink, airJumps }`), `look` (what to draw: the item tried on in the
+  shop, else the equipped one), `shop { near, open }`, and the only ways to change any of it: `addCoins`, `openChest`,
+  `takeCoin`, `canBuy`, `buy`, `equip`, `setPower`, `preview`, `setShopNear`, `openShop`, `closeShop`, `reset`.
+  Every method saves and emits; nothing else writes the purse.
+- **Events** — `coins:changed`, `chest:opened`, `coin:taken`, `coin:landed`, `shop:near`, `shop:opened`, `shop:closed`,
+  `shop:bought`, `shop:refused`, `item:owned`, `loadout:changed`, `save:merged`; `player:jump` may carry `air`.
+- **Who does what** — game/economy: chests, coins, hints, proximity (`setShopNear`), compass, fireworks; ui/shop: purse,
+  prompt, shop screen (calls `openShop` / `preview` / `buy` / `equip` / `setPower` / `closeShop`); city/: the stall,
+  Madame Chouette, the rug, the nests (reads `level.shop`, `level.perches`, listens to `shop:*`); player/ (shared code
+  only, never a hero directory): glider colours from `look.voile`, trails from `look.sillage`, `loadout.mods` in the
+  controller, the fitting-room pose and `level.shop.camera` while `shop.open`, `ctx.player.spinFitting(radians)` (the
+  shop screen's 3D area turns the posed hero with a drag); audio/: one cue per event. Ground chests are solid (one box
+  collider each, registered by game/economy, no bottom face); balloons are fly-through.
+- **The shop is not a pause.** While `ctx.economy.shop.open` the world keeps animating; ui/ blocks gameplay input,
+  game/ stops `runTime`, player/ ignores the controller. `isGamePaused()` stays false. Interact = the on-screen
+  button, **E**, gamepad **Y** (`inputBridge.onInteract`, set by ui/).
+- **Free roam** — dismissing the win card sets `ctx.game.freeRoam`: `phase` stays `'won'` but controls and the chase
+  camera come back, chests still open, the shop still works.
+- **Saving** — `SaveStore` (`src/game/economy/save.ts`) is the only code that touches storage for the economy:
+  memory (authoritative, synchronous) → `window.name` (survives the reload of « Rejouer » when storage is refused) →
+  `localStorage['cite-perchee:sauvegarde']` → the optional host adapter (`SaveAdapter { load(): Promise<object|null>;
+  save(object): Promise<void> }`, returned by `createHostSaveAdapter()` in `src/core/host-save.ts`: **null today, the
+  lead wires it at publish time**; never awaited, merged when it answers → `save:merged`). `SaveData` is version 1.
+  The game must stay fully enjoyable with no layer working. Crystals, opened chests and the clock are never saved.
+- **Budget of the whole feature**: ≤ 12 draw calls and ≤ 25 k triangles on screen, no per-frame allocation, nothing
+  new casting shadows on the low tier. Chest and coin signals stay weaker than crystal signals: **no light pillar**.
+
 ## Conventions
 - Units: metres, Y up. Character ≈ 1.8 m (Le Fidèle 1.85 m, camera pivot 1.5 m). `yaw`: `object.rotation.y = yaw`, forward = (sin yaw, 0, cos yaw).
 - `ctx.env.timeOfDay` 0 → 1 (midday → golden hour ≈ 0.7 → dusk 1). `game/` writes `timeOfDayTarget`, `world/` eases and
@@ -131,6 +172,7 @@ low 80 draw calls / 278 k triangles, medium 84 / 391 k, high 84 / 452 k; `dist/`
 (`budget.mjs`, low tier, 1280×720): WebGL2 81 / 287 k, WebGPU 81 / 309 k (the hero itself: 2 draw calls, 11.7 k
 triangles + the 1.3 k glider). The low-tier triangle limit was raised from 300 k to 340 k after the test on a real
 phone showed headroom.
+The treasure feature may spend 12 draw calls / 25 k triangles of the low-tier budget (see "Treasure").
 `node tools/shot.mjs --script tools/scenarios/budget.mjs --params "q=low"` re-measures.
 
 ## Tools
@@ -142,6 +184,10 @@ phone showed headroom.
   `.frame` (frames rendered), `.frozen = true` (stops the loop), `.ctx`, `.hero()` / `.heroes()` / `.setHero(key)`
   (promise); also `__player.state()`, `__player.hero` (the `HeroModel`), `__player.studio`, `__player.autopilot` and
   `__gameplay.collectAll()` / `.collect(id)`. `--params "hero=<key>"` starts with that hero.
+  Treasure hooks on `__game`: `.economy`, `.wallet()`, `.giveCoins(n)`, `.openChest(id | '*')`, `.takeCoins()`,
+  `.gotoChest(id)`, `.gotoShop()`, `.buy(id)`, `.equip(id)`, `.preview(id)`, `.setPower(key, on)`, `.unlockAll()`,
+  `.shop(open)`, `.shopCam('landscape' | 'portrait')` (no argument = chase camera), `.resetSave()`,
+  `.mark(points, size, color)` (debug markers); `.info()` also reports `coins`, `chests`, `shopNear`, `shopOpen`.
   The tool always adds `?sync=1`: the loop then waits for the GPU to finish each frame before starting the next
   (WebGPU `queue.onSubmittedWorkDone`, WebGL `readPixels`). Without it the software GPU falls ~30 s behind the page and
   every screenshot or timing is stale. Game time is clamped to 1/20 s per frame, so scenarios wait in **frames**
@@ -159,8 +205,15 @@ phone showed headroom.
   `hero-swap` (runtime swaps on the ground / running / mid-glide / concurrent / through the studio: state kept, one
   hero in the scene, no GPU leak; ten Fidèle ↔ Mage swaps), `hero-picker` (run with `--title`, any `--device`: title
   cards, close-up, « Jouer » unobstructed, pause menu swap, remembered choice, obsolete saved key and refused
-  localStorage → Le Fidèle). `bot.mjs` is the shared in-page keyboard bot. Run them after any change to level
-  data, colliders or the controller.
+  localStorage → Le Fidèle), `treasure` (every chest / coin / the rug / the shop cameras against the collision
+  world, touch-to-open, 15 routes flown by the real controller, purse and shop rules, save across a reload;
+  `--params "shots=1&only=placement,pickup,routes,wallet"`), `boutique` (the whole treasure loop through REAL input —
+  keyboard bot on desktop, CDP joystick and taps with `--device mobile` (touch walks only the last leg to each chest:
+  CDP round trips lag a few frames, too much for the 1 m lanes the keyboard run follows): three chests on foot and the needle under the
+  rope bridge, the prompt, buying and wearing one item of each kind with real taps, the Double saut, a glide with the
+  new sail, reload, « Rejouer », free roam, every chest paying what the spec says, a perfect run = 461 pièces; parts
+  `walk,shop,fly,reload,replay,chests,heroes,budget`). `routes` takes `powers=all` (every shop power on).
+  `bot.mjs` is the shared in-page keyboard bot. Run them after any change to level data, colliders or the controller.
 - `node tools/hero-sheet.mjs --hero <key> --out shots/<dir>/<name>.png [--backend webgl|webgpu] [--tod 0|0.7|1]`
   renders the character sheet of a hero in the studio: turnaround in the idle pose (face, ¾ face, profile, ¾ back,
   back) and a row of poses (running mid-stride, jumping, falling, gliding with the wing open, cheering), labelled,

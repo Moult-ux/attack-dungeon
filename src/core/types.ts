@@ -3,7 +3,11 @@
  * Owned by core — module agents must not edit this file (report needed changes instead).
  */
 import type * as THREE from 'three/webgpu';
-import type { LevelData } from './level';
+import type { ChestTier, LevelData } from './level';
+import type { ItemId, PowerId, SillageId, VoileId } from './catalogue';
+
+export type { ChestTier } from './level';
+export type { Item, ItemId, ItemKind, PowerId, SillageId, VoileId } from './catalogue';
 
 // ---------------------------------------------------------------- quality
 export type QualityTier = 'low' | 'medium' | 'high';
@@ -101,6 +105,11 @@ export interface PlayerState {
    * picker sets it while it is being used). Ignored in every other phase.
    */
   showcase: boolean;
+  /**
+   * Turn the hero posed in the shop's fitting room by `radians` (a finger dragged across the 3D area of the shop
+   * screen; the turn keeps a little momentum). Does nothing while the shop is closed.
+   */
+  spinFitting(radians: number): void;
 }
 
 // ---------------------------------------------------------------- environment
@@ -126,17 +135,184 @@ export interface GameState {
   /** Ids of collected crystals. */
   collected: Set<string>;
   total: number;
-  /** Seconds since 'playing' started. */
+  /** Seconds since 'playing' started. Does not advance while the shop screen is open (`ctx.economy.shop.open`). */
   runTime: number;
+  /**
+   * After the win card has been dismissed (« Admirer la vue »), the player may walk, glide, open chests and shop
+   * again under the dusk sky. Set by ui/ (never reset); read by player/ (controls + chase camera come back) —
+   * `phase` stays 'won'.
+   */
+  freeRoam: boolean;
   /** Leave the title screen and start playing. */
   start(): void;
+}
+
+// ---------------------------------------------------------------- economy: coins, chests, shop (docs/design/boutique.md)
+/** Why the purse changed. */
+export type CoinReason = 'chest' | 'loose' | 'finale' | 'purchase' | 'debug' | 'sync';
+
+/**
+ * What the player module needs to know about the shop items, and nothing more.
+ * `voile` / `sillage` are what is EQUIPPED (saved). What must be DRAWN right now is `EconomyState.look`
+ * (the shop lets you try things on before buying).
+ */
+export interface Loadout {
+  voile: VoileId;
+  sillage: SillageId;
+  /** Owned powers that are switched on. */
+  powers: ReadonlySet<PowerId>;
+  /**
+   * Product of the active powers (see `PowerEffect` in catalogue.ts). The controller reads only these numbers:
+   * run speed = TUNE.runSpeed × runSpeed, glide sink = TUNE.glideSink × glideSink, `airJumps` extra jumps in the air.
+   * All neutral (1, 1, 0) for a new player.
+   */
+  mods: { runSpeed: number; glideSink: number; airJumps: number };
+}
+
+export type BuyRefusal = 'unknown' | 'owned' | 'not-for-sale' | 'coins';
+export interface BuyCheck {
+  ok: boolean;
+  reason?: BuyRefusal;
+  /** Coins still missing when `reason` is 'coins' (0 otherwise). */
+  missing: number;
+  price: number;
+}
+
+/** The saved document. Everything else (crystals, chests opened in this run, clock) starts afresh at every run. */
+export interface SaveData {
+  /** Format version. Unknown versions are ignored (the game starts from an empty save and never overwrites them blindly). */
+  v: 1;
+  /** Lifetime totals; the purse is `earned - spent`. */
+  earned: number;
+  spent: number;
+  /** Item ids owned (starter items are implicit and need not be listed). */
+  owned: string[];
+  equipped: { voile: string; sillage: string };
+  /** Owned powers the player switched off. */
+  powersOff: string[];
+  /** Ids of the chests found at least once (the Carnet). */
+  found: string[];
+}
+
+/** The optional host store (cloud key-value document, private per person). Wired by the lead in `core/host-save.ts`. */
+export interface SaveAdapter {
+  /** The stored document, or null when there is none. May take long, may reject. */
+  load(): Promise<object | null>;
+  save(data: object): Promise<void>;
+}
+
+/**
+ * The ONLY code that touches storage. Memory is authoritative and synchronous; the other layers are best-effort
+ * mirrors: `session` (window.name — survives the reload of « Rejouer » even when storage is refused), `local`
+ * (localStorage) and `remote` (the host adapter, never awaited by gameplay). Nothing in here may throw.
+ */
+export interface SaveStore {
+  /** The current document (a private copy is kept: mutate nothing, call `set`). */
+  get(): SaveData;
+  /** Replace the document and schedule the mirrors (debounced; `urgent` = write now, e.g. after a purchase). */
+  set(data: SaveData, urgent?: boolean): void;
+  /** Write the mirrors now (page hide, just before a reload). */
+  flush(): void;
+  /** Forget everything, in every layer. */
+  clear(): void;
+  /** Plug the host store in. Its `load()` is merged when (if) it answers; `subscribe` listeners are then called. */
+  attach(adapter: SaveAdapter): void;
+  /** Called when a late layer changed the document (remote load merged). Returns the unsubscribe function. */
+  subscribe(fn: (data: SaveData, source: 'remote') => void): () => void;
+  /** Which layers work (for the debug hook and the test scenario). */
+  readonly layers: { session: boolean; local: boolean; remote: 'none' | 'pending' | 'ready' | 'failed' };
+}
+
+/**
+ * Coins, chests, items and the shop state. Created by main.ts before any module's init, so everyone can read it
+ * from the first line of init(). Implemented in `src/game/economy/state.ts`. Read freely; change it only through
+ * the methods (each one saves and emits the matching event).
+ */
+export interface EconomyState {
+  // ---- purse
+  /** Pièces available to spend. */
+  readonly coins: number;
+  /** Lifetime totals (`coins` = `earned` − `spent`). */
+  readonly earned: number;
+  readonly spent: number;
+  /** Pièces earned since this page was loaded (the run), for the win card. */
+  readonly runCoins: number;
+  /**
+   * Pièces already credited whose coins are still flying toward the hero. Written by game/economy only.
+   * The HUD shows `coins - inFlight`, so the counter ticks up as the coins arrive.
+   */
+  inFlight: number;
+
+  // ---- chests & loose coins (this run)
+  /** Ids of the chests opened in THIS run (they are full again after a reload). */
+  readonly opened: ReadonlySet<string>;
+  /** Ids of the chests found at least once, ever (saved): the Carnet. */
+  readonly found: ReadonlySet<string>;
+  /** Ids of the loose coins taken in this run. */
+  readonly taken: ReadonlySet<string>;
+  /**
+   * Nearest chest still closed, refreshed every frame by game/economy while the « Boussole à trésors » is active
+   * (null otherwise, or when every chest is open). The HUD may show a distance chip from it.
+   */
+  compass: { id: string; distance: number; dx: number; dy: number; dz: number } | null;
+
+  // ---- items
+  readonly owned: ReadonlySet<ItemId>;
+  owns(id: ItemId): boolean;
+  /** Equipped cosmetics, active powers and their combined movement modifiers. */
+  readonly loadout: Loadout;
+  /** What must be drawn now: the item being tried on in the shop if any, else the equipped one. */
+  readonly look: { voile: VoileId; sillage: SillageId };
+
+  // ---- shop
+  readonly shop: {
+    /** The hero stands on the rug in front of the stall (the « Boutique » prompt is up). Written by game/economy. */
+    readonly near: boolean;
+    /** The shop screen is open: input is blocked by ui/, the clock is stopped, player/ poses the hero in the fitting room. */
+    readonly open: boolean;
+  };
+
+  // ---- actions (every one of them is safe to call at any time and never throws)
+  /** Credit (or, with a negative amount, debit) pièces. Emits `coins:changed`. */
+  addCoins(amount: number, reason: CoinReason, position?: THREE.Vector3): void;
+  /**
+   * Open a chest: marks it opened for this run and found for ever, credits its coins (+ grants and equips its
+   * `reward` the first time), emits `chest:opened`. Returns false when unknown or already open.
+   */
+  openChest(id: string): boolean;
+  /** Take a loose coin (+1). Emits `coin:taken`. Returns false when unknown or already taken. */
+  takeCoin(id: string): boolean;
+  /** Could this item be bought right now? */
+  canBuy(id: ItemId): BuyCheck;
+  /**
+   * Buy: debits the price, adds the item to `owned`, equips a cosmetic / switches a power on at once, saves urgently.
+   * Emits `shop:bought` (then `loadout:changed`), or `shop:refused` when it cannot be bought.
+   */
+  buy(id: ItemId): BuyCheck;
+  /** Wear an owned voile / sillage, or switch an owned power on. Emits `loadout:changed`. False when not owned. */
+  equip(id: ItemId): boolean;
+  /** Switch an owned power on or off. Emits `loadout:changed`. */
+  setPower(id: PowerId, on: boolean): boolean;
+  /** Try a voile / sillage on (owned or not) while the shop is open; null = stop trying. Emits `loadout:changed`. */
+  preview(id: ItemId | null): void;
+  /** Written by game/economy (proximity test). Emits `shop:near` when it changes. */
+  setShopNear(near: boolean): void;
+  /** Open the shop screen (only in phase 'playing', or 'won' with `freeRoam`; false otherwise). Emits `shop:opened`. */
+  openShop(): boolean;
+  /** Close it (drops any preview). Emits `shop:closed`. */
+  closeShop(): void;
+  /** Debug / « tout effacer »: empty purse, nothing owned, nothing found; chests of this run closed again. */
+  reset(): void;
+  /** The storage behind it (flush before a reload, attach the host adapter). */
+  readonly save: SaveStore;
 }
 
 export interface GameEvents {
   'game:start': {};
   'game:win': { time: number };
   'crystal:collected': { id: string; count: number; total: number; position: THREE.Vector3 };
-  'player:jump': {};
+  /** `air` = a jump taken in the air (the « Double saut » power). */
+  'player:jump': { air?: boolean };
   'player:land': { speed: number };
   'player:glide': { on: boolean };
   'player:updraft': { id: string };
@@ -145,6 +321,34 @@ export interface GameEvents {
   /** The hero model changed (not emitted for the first one: read `ctx.player.hero`). */
   'player:hero': { key: HeroKey; previous: HeroKey };
   'quality:changed': { tier: QualityTier };
+
+  // ---- economy (emitted by `ctx.economy` unless noted)
+  /** The purse changed. `position` = where the coins come from in the world (a chest, a loose coin), if anywhere. */
+  'coins:changed': { coins: number; delta: number; reason: CoinReason; position?: THREE.Vector3 };
+  /**
+   * A chest was opened. `count` / `total` = chests opened in this run; `firstTime` = never found before (Carnet);
+   * `reward` = the item it gave (royal chests, first time only).
+   */
+  'chest:opened': { id: string; tier: ChestTier; coins: number; position: THREE.Vector3; count: number; total: number; firstTime: boolean; reward?: ItemId };
+  /** A loose coin was taken. */
+  'coin:taken': { id: string; position: THREE.Vector3 };
+  /**
+   * Emitted by game/economy each time `n` flying coins reach the hero (fountain or loose coin): a « ding », a pop of
+   * the counter. `left` = coins still in flight (= `economy.inFlight`).
+   */
+  'coin:landed': { n: number; left: number };
+  /** The hero stepped onto / left the rug in front of the stall. */
+  'shop:near': { near: boolean };
+  'shop:opened': {};
+  'shop:closed': {};
+  'shop:bought': { id: ItemId; price: number; coins: number };
+  'shop:refused': { id: ItemId; reason: BuyRefusal; missing: number };
+  /** An item entered `owned` ('purchase' or a royal 'chest'). */
+  'item:owned': { id: ItemId; source: 'purchase' | 'chest' };
+  /** Equipped cosmetics, tried-on cosmetics (`look`) or active powers changed: repaint the glider, the trails, re-read `mods`. */
+  'loadout:changed': { loadout: Loadout; look: { voile: VoileId; sillage: SillageId } };
+  /** A saved game arrived late (host store) and was merged: purse, items and Carnet may all have changed. */
+  'save:merged': { coins: number };
 }
 
 export interface EventBus {
@@ -190,6 +394,8 @@ export interface GameContext {
   player: PlayerState;
   env: EnvState;
   game: GameState;
+  /** Coins, chests, shop items, the saved game. */
+  economy: EconomyState;
   /** Seconds since boot (advances every frame, also on the title screen). */
   elapsed: number;
   /** Debug/screenshot camera. When set, main.ts overrides the camera after all updates. */

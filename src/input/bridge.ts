@@ -21,6 +21,11 @@ export const inputBridge = {
   onPause: null as (() => void) | null,
   /** Enter / Space / gamepad A while a screen wants a confirmation (title). Return true when consumed. */
   onConfirm: null as ((fromUserGesture: boolean) => boolean) | null,
+  /**
+   * E / gamepad Y: "use what is in front of me" (today: open the shop when its prompt is up). Set by the UI;
+   * return true when consumed. Touch has its own on-screen button.
+   */
+  onInteract: null as (() => boolean) | null,
   /** Ask for mouse capture. Must be called from a click handler. Never throws. */
   requestPointerLock: (() => {}) as () => void,
   /** Release mouse capture without it counting as a pause request. */

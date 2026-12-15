@@ -1,15 +1,21 @@
 /**
- * Small juice around the hero, 3 draw calls at most:
+ * Small juice around the hero, 4 draw calls at most:
  *  - a soft blob shadow projected on whatever is below (the landing marker while jumping and gliding),
- *  - chunky dust puffs (one InstancedMesh) on take-off, landing and while running,
- *  - ribbon trails streaming from the wing tips while gliding.
+ *  - chunky dust puffs (one InstancedMesh) on take-off, landing, air jumps and while running,
+ *  - ribbon trails streaming from the wing tips while gliding, in the style of the equipped « sillage »
+ *    (`setTrailStyle`: colours head → tail or a rainbow, width, length, opacity),
+ *  - the sparkle pool (sparkles.ts): glints / petals / embers shed by the wing tips (and the feet for the Comète),
+ *    wind streaks of the « Bottes de vent », bursts when an item is tried on, confetti when one is bought.
+ * Every style works for every hero: the ribbons and sparkles only ask the hero for `getAnchor()`.
  */
 import * as THREE from 'three/webgpu';
-import { attribute, float, smoothstep, uniform, uv, vec3 } from 'three/tsl';
+import { attribute, float, fract, mix, smoothstep, uniform, uv, vec3 } from 'three/tsl';
+import { DEFAULT_SILLAGE, sillageById, type HDR, type SillageStyle } from '../core/catalogue';
 import type { GameContext, RayHit } from '../core/types';
 import { type BvhCollisionWorld, createRayHit } from '../physics';
 import type { PlayerController } from './controller';
 import type { HeroModel } from './heroes/types';
+import { Shape, SparklePool } from './sparkles';
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -19,26 +25,41 @@ const PUFFS = 20;
 interface Puff { life: number; max: number; size: number; pos: THREE.Vector3; vel: THREE.Vector3; spin: number }
 
 // ------------------------------------------------------------------ trails
+/** Points of today's ribbon (length 1); a style's `length` multiplies it, up to TRAIL_MAX. */
 const TRAIL_POINTS = 22;
+const TRAIL_MAX = 44;
 const TRAIL_SPACING = 0.42;
+/** Points of a ribbon in the fitting room of the shop (≈ 4.6 m: it stays in the picture). */
+const TRAIL_FITTING = 12;
 
 class Trail {
   readonly pts: THREE.Vector3[] = [];
   count = 0;
-  constructor() { for (let i = 0; i < TRAIL_POINTS; i++) this.pts.push(new THREE.Vector3()); }
+  constructor() { for (let i = 0; i < TRAIL_MAX; i++) this.pts.push(new THREE.Vector3()); }
   reset(p: THREE.Vector3) { for (const q of this.pts) q.copy(p); this.count = 1; }
-  /** pts[0] is the head (wing tip); older points follow. */
-  push(p: THREE.Vector3) {
+  /** Moves every fixed point by (x, y, z): the ribbon of a hovering hero streams in the wind. */
+  advect(x: number, y: number, z: number) { for (let i = 1; i < this.count; i++) { const q = this.pts[i]; q.x += x; q.y += y; q.z += z; } }
+  /** pts[0] is the head (wing tip); older points follow. `n` = points in use. */
+  push(p: THREE.Vector3, n: number) {
     if (this.count === 0) { this.reset(p); return; }
     if (this.pts[1].distanceToSquared(p) > TRAIL_SPACING * TRAIL_SPACING || this.count === 1) {
       const last = this.pts.pop()!;
       this.pts.unshift(last);
       this.pts[1].copy(this.pts[0].copy(p));
       // (pts[0] is the live head, pts[1] the newest fixed point.)
-      this.count = Math.min(TRAIL_POINTS, this.count + 1);
+      this.count = Math.min(n, this.count + 1);
     }
     this.pts[0].copy(p);
   }
+}
+
+/** Shape of the sparkles a style sheds (the catalogue describes the motion; the look follows from it). */
+function sparkleShape(style: SillageStyle): Shape {
+  const s = style.sparkle;
+  if (!s) return Shape.Star;
+  if (s.life >= 1.2 && s.gravity < 1.4) return Shape.Petal;   // slow, floating: petals
+  if (s.gravity >= 2) return Shape.Ember;                     // heavy and hot: embers
+  return Shape.Star;
 }
 
 export class PlayerEffects {
@@ -46,9 +67,12 @@ export class PlayerEffects {
   private readonly tmp = new THREE.Vector3();
   private readonly tmp2 = new THREE.Vector3();
   private readonly side = new THREE.Vector3();
+  private readonly outward = new THREE.Vector3();
+  private readonly blow = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
   private readonly m = new THREE.Matrix4();
   private readonly s = new THREE.Vector3();
+  private readonly colour = new THREE.Color();
 
   private readonly blob: THREE.Mesh;
   private readonly blobOpacity = uniform(0);
@@ -63,8 +87,32 @@ export class PlayerEffects {
   private readonly trailPos: THREE.BufferAttribute;
   private readonly trails = [new Trail(), new Trail()];
   private readonly trailOpacity = uniform(0);
+  private readonly trailHead = uniform(new THREE.Vector3(1.25, 1.55, 1.65));
+  private readonly trailTail = uniform(new THREE.Vector3(1.25, 1.55, 1.65));
+  private readonly trailRainbow = uniform(0);
+  /** Index of the last point in use (fade and colour run from 0 at the tip to 1 there). */
+  private readonly trailLast = uniform(TRAIL_POINTS - 1);
+  private readonly trailClock = uniform(0);
   private trailK = 0;
   private warp = -1;
+  private style: SillageStyle = sillageById(DEFAULT_SILLAGE).style;
+  private trailN = TRAIL_POINTS;
+  private shape: Shape = Shape.Star;
+
+  private readonly sparkles = new SparklePool();
+  private readonly emitAcc = [0, 0, 0, 0];
+  private streakAcc = 0;
+  private time = 0;
+  private readonly heroVel = new THREE.Vector3();
+  /**
+   * Fitting room of the shop (set by the player module): the hero hovers in place, so the ribbons are blown back
+   * by this wind (world m/s) instead of being left behind by motion. null = normal play.
+   */
+  fittingWind: THREE.Vector3 | null = null;
+  /** « Bottes de vent » are on: wind streaks at the feet when running fast. */
+  windBoots = false;
+  /** One-shot (cleared after use): the jump of this frame was taken in the air (« Double saut »). */
+  airJump = false;
   /**
    * While true every effect mesh is drawn (fully transparent / zero-sized): pipelines and GPU buffers get created
    * during the very first frames instead of mid-game (no hitch the first time dust or trails appear).
@@ -72,7 +120,7 @@ export class PlayerEffects {
   prewarm = true;
 
   /** Hide everything at once (studio mode); the next update() shows what is needed again. */
-  hide(): void { this.blob.visible = false; this.puffMesh.visible = false; this.trailMesh.visible = false; }
+  hide(): void { this.blob.visible = false; this.puffMesh.visible = false; this.trailMesh.visible = false; this.sparkles.mesh.visible = false; }
 
   constructor(ctx: GameContext, private world: BvhCollisionWorld) {
     // ---- blob shadow (blue-violet like every shadow in this world, never black)
@@ -109,26 +157,32 @@ export class PlayerEffects {
     ctx.scene.add(this.puffMesh);
 
     // ---- wing-tip trails: two camera-facing ribbons in one geometry
-    const verts = TRAIL_POINTS * 2 * 2;
-    const pos = new Float32Array(verts * 3), fade = new Float32Array(verts);
+    const verts = TRAIL_MAX * 2 * 2;
+    const pos = new Float32Array(verts * 3), along = new Float32Array(verts);
     const index: number[] = [];
-    for (let t = 0; t < 2; t++) for (let i = 0; i < TRAIL_POINTS; i++) {
-      const k = (t * TRAIL_POINTS + i) * 2;
-      const f = 1 - i / (TRAIL_POINTS - 1);
-      fade[k] = fade[k + 1] = f;
-      if (i < TRAIL_POINTS - 1) index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    for (let t = 0; t < 2; t++) for (let i = 0; i < TRAIL_MAX; i++) {
+      const k = (t * TRAIL_MAX + i) * 2;
+      along[k] = along[k + 1] = i;
+      if (i < TRAIL_MAX - 1) index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
     }
     const geo = new THREE.BufferGeometry();
     this.trailPos = new THREE.BufferAttribute(pos, 3);
     this.trailPos.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', this.trailPos);
-    geo.setAttribute('fade', new THREE.BufferAttribute(fade, 1));
+    geo.setAttribute('along', new THREE.BufferAttribute(along, 1));
     geo.setIndex(index);
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
     const trailMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const f = attribute('fade', 'float');
-    // Faintly turquoise (the colour of magic here) and a bit over 1 so the bloom catches the streaks.
-    trailMat.colorNode = vec3(1.25, 1.55, 1.65);
+    // 0 at the wing tip … 1 at the last point in use.
+    const a = attribute('along', 'float').div(this.trailLast).min(1);
+    const f = float(1).sub(a);
+    // Head → tail colour (starter: faintly turquoise, the colour of magic here, a bit over 1 so the bloom catches
+    // it). Rainbow styles run the hue along the ribbon — red at the tip … violet at the tail — slowly cycling.
+    const base = mix(this.trailHead, this.trailTail, a);
+    const h = fract(a.mul(0.82).sub(this.trailClock.mul(0.35)));
+    const hue = vec3(h.mul(6).sub(3).abs().sub(1), float(2).sub(h.mul(6).sub(2).abs()), float(2).sub(h.mul(6).sub(4).abs())).clamp(0, 1);
+    const rainbow = hue.mul(0.85).add(0.15).mul(base);
+    trailMat.colorNode = mix(base, rainbow, this.trailRainbow);
     trailMat.opacityNode = f.mul(f).mul(this.trailOpacity);
     trailMat.fog = false;
     this.trailMesh = new THREE.Mesh(geo, trailMat);
@@ -137,6 +191,63 @@ export class PlayerEffects {
     this.trailMesh.name = 'player-trails';
     this.trailMesh.visible = false;
     ctx.scene.add(this.trailMesh);
+
+    ctx.scene.add(this.sparkles.mesh);
+  }
+
+  /**
+   * Dress the wing-tip ribbons and their sparkles in `style` (a `SillageStyle` of the catalogue). Takes effect on
+   * the next frame, also mid-flight; nothing is allocated. `shape` overrides the sparkle look derived from the style.
+   */
+  setTrailStyle(style: SillageStyle, shape?: Shape): void {
+    if (style === this.style && shape === undefined) return;
+    this.style = style;
+    this.shape = shape ?? sparkleShape(style);
+    (this.trailHead.value as THREE.Vector3).set(style.head[0], style.head[1], style.head[2]);
+    (this.trailTail.value as THREE.Vector3).set(style.tail[0], style.tail[1], style.tail[2]);
+    this.trailRainbow.value = style.rainbow ? 1 : 0;
+    this.trailN = THREE.MathUtils.clamp(Math.round(TRAIL_POINTS * style.length), 4, TRAIL_MAX);
+    for (const t of this.trails) t.count = Math.min(t.count, this.trailN);
+  }
+
+  /** The style currently worn (read-only). */
+  get trailStyle(): SillageStyle { return this.style; }
+
+  /** Restart the ribbons from the wing tips and drop live sparkles (hero swap, studio). */
+  resetTrails(): void {
+    for (const t of this.trails) t.count = 0;
+    this.trailK = 0;
+    this.sparkles.clear();
+  }
+
+  /**
+   * A short shower of sparkles in the colours of `style` from the wing tips (when the wing is open) or around the
+   * hero: the « tried on! » moment of the shop.
+   */
+  showOff(hero: HeroModel, style: SillageStyle, at: THREE.Vector3): void {
+    const sp = style.sparkle;
+    const shape = this.shape;
+    const open = hero.gliderAmount > 0.5;
+    for (let i = 0; i < 26; i++) {
+      if (open) hero.getAnchor(i & 1 ? 'wingTipL' : 'wingTipR', this.tmp);
+      else this.tmp.set(at.x + (Math.random() - 0.5) * 0.8, at.y + 0.4 + Math.random() * 1.4, at.z + (Math.random() - 0.5) * 0.8);
+      const c = sp ? (sp.alt && i % 3 === 2 ? sp.alt : sp.color) : (i & 1 ? style.head : style.tail);
+      const a = Math.random() * Math.PI * 2, v = 1.2 + Math.random() * 1.8;
+      this.sparkles.emit(this.tmp.x, this.tmp.y, this.tmp.z, Math.cos(a) * v, 1 + Math.random() * 2.2, Math.sin(a) * v,
+        c[0], c[1], c[2], (sp?.size ?? 0.15) * (0.9 + Math.random() * 0.5), 0.7 + Math.random() * 0.5, sp ? Math.max(sp.gravity, 1.5) : 2, 1.6, shape);
+    }
+  }
+
+  /** Paper confetti in the given sRGB colours bursting around the hero (an item was bought). */
+  confetti(at: THREE.Vector3, colours: readonly number[]): void {
+    const c = this.colour;
+    for (let i = 0; i < 44; i++) {
+      c.setHex(colours[i % colours.length]);
+      const a = Math.random() * Math.PI * 2, r = 0.3 + Math.random() * 0.4, v = 1.4 + Math.random() * 2.4;
+      this.sparkles.emit(at.x + Math.cos(a) * r, at.y + 1.1 + Math.random() * 0.8, at.z + Math.sin(a) * r,
+        Math.cos(a) * v, 3.2 + Math.random() * 3.2, Math.sin(a) * v, c.r * 1.1, c.g * 1.1, c.b * 1.1,
+        0.085 + Math.random() * 0.05, 1.6 + Math.random() * 0.9, 3.2, 1.9, Shape.Confetti);
+    }
   }
 
   private spawnPuff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number): void {
@@ -157,11 +268,14 @@ export class PlayerEffects {
     }
   }
 
-  update(dt: number, ctx: GameContext, ctrl: PlayerController, hero: HeroModel): void {
-    const p = ctrl.renderPos;
+  /** `pos` = where the hero is drawn (the controller's position, or the fitting spot of the shop). */
+  update(dt: number, ctx: GameContext, ctrl: PlayerController, hero: HeroModel, pos: THREE.Vector3 = ctrl.renderPos): void {
+    const p = pos;
     const density = ctx.quality.density;
     const warped = ctrl.warpCount !== this.warp;
     this.warp = ctrl.warpCount;
+    this.time += dt;
+    this.sparkles.begin(dt, ctx.env.timeOfDay);
 
     // ---------------------------------------------------------------- blob shadow
     let blobGoal = 0;
@@ -183,7 +297,16 @@ export class PlayerEffects {
 
     // ---------------------------------------------------------------- dust
     if (ctrl.justLanded > 3) this.burst(p, Math.round(THREE.MathUtils.clamp(4 + ctrl.justLanded * 0.35, 5, 11) * (0.6 + 0.4 * density)), 2.2 + Math.min(ctrl.justLanded, 20) * 0.12, 0.15 + Math.min(ctrl.justLanded, 25) * 0.006);
-    if (ctrl.justJumped) this.burst(p, 4, 1.6, 0.12);
+    if (ctrl.justJumped && this.airJump) {
+      // « Double saut »: a little cloud bursts under the feet in mid-air.
+      this.burst(this.tmp.set(p.x, p.y - 0.3, p.z), Math.round(9 * (0.7 + 0.3 * density)), 2.8, 0.28);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        this.sparkles.emit(p.x + Math.cos(a) * 0.35, p.y + 0.05, p.z + Math.sin(a) * 0.35, Math.cos(a) * 3, -0.6, Math.sin(a) * 3,
+          2.0, 2.0, 2.1, 0.11, 0.45, 0, 4, Shape.Star);
+      }
+    } else if (ctrl.justJumped) this.burst(p, 4, 1.6, 0.12);
+    this.airJump = false;
     const speed = Math.hypot(ctrl.vel.x, ctrl.vel.z);
     if (ctrl.grounded && speed > 5) {
       this.runDust -= dt;
@@ -225,26 +348,58 @@ export class PlayerEffects {
     (this.puffColor.value as THREE.Color).setRGB(1 - 0.22 * tod, 0.97 - 0.33 * tod, 0.9 - 0.3 * tod);
 
     // ---------------------------------------------------------------- wing-tip trails
-    const flying = ctrl.gliding && !ctrl.inUpdraft && speed > 7 && hero.gliderAmount > 0.8;
+    const style = this.style;
+    const wind = this.fittingWind;
+    const flying = hero.gliderAmount > 0.8 && (wind ? true : ctrl.gliding && !ctrl.inUpdraft && speed > 7);
     this.trailK += ((flying ? 1 : 0) - this.trailK) * (1 - Math.exp(-(flying ? 3 : 5) * dt));
     if (warped) this.trailK = 0;
     const showTrails = this.trailK > 0.02;
+    // In the fitting room the ribbons stay short enough to fit in the picture.
+    const n = wind ? Math.min(this.trailN, TRAIL_FITTING) : this.trailN;
+    this.trailLast.value = n - 1;
     if (showTrails || flying) {
       const arr = this.trailPos.array as Float32Array;
+      const width = style.width;
+      if (wind) {
+        // Hovering: each ribbon is also blown a little outward and down, so both stream clear of the canopy…
+        hero.getAnchor('wingTipL', this.tmp); hero.getAnchor('wingTipR', this.tmp2);
+        this.outward.subVectors(this.tmp, this.tmp2).setY(0);
+        const l = this.outward.length();
+        if (l > 1e-4) this.outward.multiplyScalar(1 / l);
+        // …and never toward the lens (the turntable shows the back): that part of the wind turns sideways.
+        this.blow.copy(wind);
+        this.tmp2.set(p.x - camPos.x, 0, p.z - camPos.z);
+        const dl = this.tmp2.length();
+        if (dl > 1e-4) {
+          this.tmp2.multiplyScalar(1 / dl);
+          const k = this.blow.x * this.tmp2.x + this.blow.z * this.tmp2.z;
+          if (k < 0) { this.blow.x -= this.tmp2.x * k; this.blow.z -= this.tmp2.z * k; }
+        }
+      }
       for (let t = 0; t < 2; t++) {
         const trail = this.trails[t];
+        if (wind) {
+          const o = t === 0 ? 1.6 : -1.6;
+          trail.advect((this.blow.x + this.outward.x * o) * dt, this.blow.y * dt, (this.blow.z + this.outward.z * o) * dt);
+        }
         hero.getAnchor(t === 0 ? 'wingTipL' : 'wingTipR', this.tmp);
         if (!this.trailMesh.visible || warped) trail.reset(this.tmp);
-        trail.push(this.tmp);
-        for (let i = 0; i < TRAIL_POINTS; i++) {
-          const a = trail.pts[i], b = trail.pts[Math.min(i + 1, TRAIL_POINTS - 1)], prev = trail.pts[Math.max(i - 1, 0)];
+        trail.push(this.tmp, n);
+        for (let i = 0; i < TRAIL_MAX; i++) {
+          const k = (t * TRAIL_MAX + i) * 6;
+          if (i >= n) {
+            // unused tail: collapsed onto the last point (zero-area triangles cost nothing)
+            const e = trail.pts[n - 1];
+            arr[k] = arr[k + 3] = e.x; arr[k + 1] = arr[k + 4] = e.y; arr[k + 2] = arr[k + 5] = e.z;
+            continue;
+          }
+          const a = trail.pts[i], b = trail.pts[Math.min(i + 1, n - 1)], prev = trail.pts[Math.max(i - 1, 0)];
           // Ribbon faces the camera: side = segment direction × view direction.
           this.tmp2.subVectors(prev, b);
           this.side.subVectors(camPos, a).cross(this.tmp2);
           const len = this.side.length();
           if (len > 1e-5) this.side.multiplyScalar(1 / len); else this.side.set(0, 1, 0);
-          const w = 0.05 * (1 - i / TRAIL_POINTS) + 0.012;
-          const k = (t * TRAIL_POINTS + i) * 6;
+          const w = (0.05 * (1 - i / n) + 0.012) * width;
           arr[k] = a.x + this.side.x * w; arr[k + 1] = a.y + this.side.y * w; arr[k + 2] = a.z + this.side.z * w;
           arr[k + 3] = a.x - this.side.x * w; arr[k + 4] = a.y - this.side.y * w; arr[k + 5] = a.z - this.side.z * w;
         }
@@ -252,6 +407,60 @@ export class PlayerEffects {
       this.trailPos.needsUpdate = true;
     }
     this.trailMesh.visible = showTrails || this.prewarm;
+    this.trailClock.value = this.time;
+
+    // ---------------------------------------------------------------- sparkles shed by the style
+    const sp = style.sparkle;
+    this.heroVel.copy(ctrl.vel);
+    if (wind) this.heroVel.copy(wind).multiplyScalar(-1);
+    if (sp && this.trailK > 0.4) {
+      for (let t = 0; t < 2; t++) {
+        this.emitAcc[t] += sp.rate * dt * (0.5 + 0.5 * density) * this.trailK;
+        if (this.emitAcc[t] < 1) continue;
+        hero.getAnchor(t === 0 ? 'wingTipL' : 'wingTipR', this.tmp);
+        while (this.emitAcc[t] >= 1) {
+          this.emitAcc[t] -= 1;
+          this.shed(sp, this.tmp, this.heroVel, 0.25, wind);
+        }
+      }
+    } else { this.emitAcc[0] = 0; this.emitAcc[1] = 0; }
+    // the Comète also burns at the feet when running at full speed (half the rate, shared by both feet)
+    if (sp && style.onGround && ctrl.grounded && speed > 6.5 && !wind) {
+      this.emitAcc[2] += sp.rate * 0.5 * dt * (0.5 + 0.5 * density);
+      while (this.emitAcc[2] >= 1) {
+        this.emitAcc[2] -= 1;
+        hero.getAnchor(Math.random() < 0.5 ? 'footL' : 'footR', this.tmp);
+        this.tmp.y += 0.1;
+        this.shed(sp, this.tmp, this.heroVel, 0.1, null);
+      }
+    } else this.emitAcc[2] = 0;
+    // « Bottes de vent »: pale wind streaks whipping off the feet
+    if (this.windBoots && ctrl.grounded && speed > 6.2 && !wind) {
+      this.streakAcc += 18 * dt * (0.5 + 0.5 * density);
+      while (this.streakAcc >= 1) {
+        this.streakAcc -= 1;
+        hero.getAnchor(Math.random() < 0.5 ? 'footL' : 'footR', this.tmp);
+        const r = Math.random(), side = Math.random() < 0.5 ? -1 : 1;
+        // splay sideways (right of the motion = (vz, −vx)) so the streaks read from the chase camera behind
+        const ix = ctrl.vel.z / speed, iz = -ctrl.vel.x / speed;
+        this.sparkles.emit(this.tmp.x + ix * side * 0.25, this.tmp.y + 0.12 + r * 0.5, this.tmp.z + iz * side * 0.25,
+          -ctrl.vel.x * 0.5 + ix * side * 2.2, 0.2, -ctrl.vel.z * 0.5 + iz * side * 2.2, 1.25, 1.32, 1.45, 0.17 + r * 0.06, 0.3, 0, 2.5, Shape.Streak);
+      }
+    } else this.streakAcc = 0;
+    this.sparkles.prewarm = this.prewarm;
+    this.sparkles.flush();
     this.trailOpacity.value = this.trailK * 0.75;
+  }
+
+  /** One sparkle of `sp` at `at`, inheriting `inherit` × the hero's velocity, drifting `spread` sideways. */
+  private shed(sp: NonNullable<SillageStyle['sparkle']>, at: THREE.Vector3, vel: THREE.Vector3, inherit: number, wind: THREE.Vector3 | null): void {
+    const c: HDR = sp.alt && Math.random() < 0.4 ? sp.alt : sp.color;
+    const a = Math.random() * Math.PI * 2, r = sp.spread * Math.sqrt(Math.random());
+    const jitter = 0.12;
+    this.sparkles.emit(
+      at.x + (Math.random() - 0.5) * jitter, at.y + (Math.random() - 0.5) * jitter, at.z + (Math.random() - 0.5) * jitter,
+      vel.x * inherit + Math.cos(a) * r + (wind ? wind.x * 0.35 : 0), vel.y * inherit * 0.5 + (Math.random() - 0.3) * sp.spread * 0.5,
+      vel.z * inherit + Math.sin(a) * r + (wind ? wind.z * 0.35 : 0),
+      c[0], c[1], c[2], sp.size * (this.shape === Shape.Petal ? 0.6 : 1) * (0.75 + Math.random() * 0.5), sp.life * (0.8 + Math.random() * 0.4), sp.gravity, 1.4, this.shape);
   }
 }

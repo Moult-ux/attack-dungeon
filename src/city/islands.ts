@@ -9,6 +9,7 @@ import { C, type Dress, type Island, bunting, faceTo, flagPole, hedge, lantern, 
 import { createRuneMaterial } from './materials';
 import { arch, bench, brazier, crystals, lookout, maypole, pavilion, planter, pond, stall, telescope } from './props';
 import { buildFountain, type WaterBuilder } from './water';
+import { dressEchoppe } from './echoppe';
 
 const RAD = Math.PI / 180;
 
@@ -138,20 +139,23 @@ export function dressMarket(d: Dress, I: Island): void {
     d.col.boxAt(x + 2.0 * s, y + 0.19, z + 2.0 * c, 1.6, 0.38, 0.7, yaw, 'stage step');
     bunting(d, V(x + 2.35 * c - 1.4 * s, y + 4.2, z - 2.35 * s - 1.4 * c), top, 1.0);
   }
+  // « Chez Chouette »: the stage becomes the shop (awning, sign, Madame Chouette, rug), plus the plank nests
+  dressEchoppe(d, I);
 
   // crate stairs up to the yellow stall's awning (hop: crate → two crates → awning)
   { const [x, z] = L(-2.2, -5.4); props(d, x, y, z, 0.35, [['crate_A_big', 2.55, 0.9, 0.1], ['crate_B_big', 2.6, -0.25, -0.1], ['crate_A_big', 2.6, -0.25, 0.25, 1, 1.05], ['crate_B_small', 3.55, 0.5, 0.6]]); }
 
   // goods everywhere
   props(d, hall[0], y, hall[1], faceTo(hall[0], hall[1], I.x, I.z), [
-    ['barrel', -6.3, 3.2], ['barrel', -6.6, 2.0, 0.7], ['sack', -5.6, 4.2, 0.4, 1.5], ['sack', -5.0, 4.6, 1.3, 1.5], ['crate_open', 6.0, 3.4, -0.4], ['pallet', 6.3, 1.6, 0.2, 1.2], ['crate_A_small', 6.3, 1.6, 0.5, 1, 0.48],
+    ['barrel', -6.3, 3.2], ['barrel', -6.6, 2.0, 0.7], ['sack', -5.6, 4.2, 0.4, 1.5], ['sack', -5.0, 4.6, 1.3, 1.5], ['crate_open', 5.3, 2.1, -0.4], ['pallet', 6.6, 0.5, 0.2, 1.2], ['crate_A_small', 6.6, 0.5, 0.5, 1, 0.48], // (kept clear of the shop's rug)
   ]);
   props(d, homeA[0], y, homeA[1], faceTo(homeA[0], homeA[1], I.x, I.z), [['wheelbarrow', 3.6, 4.4, -0.8, 1.5], ['barrel', -3.2, 3.9]]);
   props(d, homeB[0], y, homeB[1], faceTo(homeB[0], homeB[1], I.x, I.z), [['crate_long_C', 4.3, 3.2, 0.3], ['sack', -4.2, 4.2, 0.2, 1.5], ['bucket_water', -4.0, 3.2, 0, 1.2]]);
 
   for (const [deg, r] of [[205, 11.8], [320, 12.4], [100, 3.2]] as const) { const [x, z] = P(deg, r); if (r > 5) lantern(d, x, y, z); }
   // gateway back to the citadel: blue flags
-  for (const s of [-1, 1]) { const [x, z] = P(162.7 + s * 22, 12.6); flagPole(d, x, y, z, 5.6, C.blue, { len: 2.4, fh: 1.2, stripe: C.cream }); }
+  // (the stage-side pole stands back on the rim, behind the awning of « Chez Chouette »)
+  for (const s of [-1, 1]) { const [x, z] = P(162.7 + s * 22, s < 0 ? 13.9 : 12.6); flagPole(d, x, y, z, 5.6, C.blue, { len: 2.4, fh: 1.2, stripe: C.cream }); }
   { const [x, z] = P(35, 12.8); place(d, 'fence_wood_straight', x, y, z, tangent(35), { abs: 3.6, center: true, collide: 3 }); }
 
   // bunting from the maypole to the roofs
