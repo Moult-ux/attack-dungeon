@@ -9,7 +9,7 @@
  * After a warped frame everything restarts from zero: the look depends only on the frames that follow.
  */
 import * as THREE from 'three/webgpu';
-import type { HeroFrame } from '../types';
+import { ATTACK_TIME, type HeroFrame, type WeaponKey } from '../types';
 import { BONE, J } from './body';
 import type { FaceState } from './face';
 
@@ -84,6 +84,11 @@ export class Animator {
   private shutLeft = 0;
   private readonly tail = [0, 0];
   private readonly tailVel = [0, 0];
+  // « La Nuit des Zombies »: weapon held up in front (hold) and the strike poses (attack)
+  private holdW = 0;
+  private attackT = -1;
+  private attackWeapon: WeaponKey = 'poings';
+  private punchLeft = false;
 
   constructor(private readonly bones: readonly THREE.Bone[]) {
     for (const s of STATES) { this.pose[s] = new Float32Array(CHANNELS); this.weight[s] = s === 'idle' ? 1 : 0; this.goal[s] = 0; }
@@ -281,7 +286,9 @@ export class Animator {
     else if (g.idle === 1 && w.move < 0.02) this.phase = 0;
     this.upness += (smoothstep(f.velocity.y, -3, 4) - this.upness) * (1 - Math.exp(-dt / 0.1));
     const still = g.idle > 0.98 && f.grounded;
-    this.idleT = still ? this.idleT + dt : 0;
+    // a fight (zombie world): no idle flourish with a weapon in hand, and every blow restarts the idle clock
+    this.idleT = still && !f.attack ? this.idleT + dt : 0;
+    if (f.weapon !== null && f.weapon !== 'poings') this.idleT = Math.min(this.idleT, POINT_FIRST - 0.5);
     let wantPoint = this.pointing && still;
     if (!wantPoint && this.idleT > POINT_FIRST) wantPoint = (this.idleT - POINT_FIRST) % POINT_EVERY < POINT_LENGTH;
     if (wantPoint && this.pointW < 0.02) this.pointT = 0;
@@ -311,6 +318,7 @@ export class Animator {
       const p = this.pose[s];
       for (let i = 0; i < CHANNELS; i++) o[i] += p[i] * ws;
     }
+    this.combat(o, f, w.glide);
     this.apply(o);
 
     // ---------------------------------------------------------------- bandana tails: gravity against the wind of the run
@@ -344,6 +352,83 @@ export class Animator {
     this.blinkLeft = Math.max(0, this.blinkLeft - dt);
     this.shutLeft = Math.max(0, this.shutLeft - dt);
     this.face = w.cheer > 0.5 ? 'happy' : this.blinkLeft > 0 || this.shutLeft > 0 ? 'blink' : 'open';
+  }
+
+  /**
+   * « La Nuit des Zombies » (frames carry no weapon in the Cité: nothing happens there). With a weapon in hand the
+   * right forearm comes up in front so the blade points to the sky and the run swings that arm less; an attack
+   * overrides the arm (and twists the chest) along its own little timeline.
+   */
+  private combat(o: Float32Array, f: HeroFrame, glide: number): void {
+    const dt = f.dt;
+    if (f.warped) { this.holdW = 0; this.attackT = -1; }
+    if (f.attack && f.weapon) {
+      this.attackT = 0; this.attackWeapon = f.weapon;
+      if (f.weapon === 'poings') this.punchLeft = !this.punchLeft;
+    }
+    const armed = f.weapon !== null && f.weapon !== 'poings';
+    const holdGoal = armed ? (1 - glide) * (f.grounded ? 1 : 0.7) : 0;
+    this.holdW += (holdGoal - this.holdW) * (1 - Math.exp(-dt / 0.09));
+    const R = ARM_R;
+    if (this.holdW > 0.001) {
+      const h = this.holdW;
+      o[R + A_SW] = lerp(o[R + A_SW], 0.32 + 0.12 * o[R + A_SW], h);
+      o[R + A_AB] = lerp(o[R + A_AB], 0.3, h);
+      o[R + A_EL] = lerp(o[R + A_EL], 0.95, h);
+      o[R + A_TW] = lerp(o[R + A_TW], -0.12, h);
+      o[R + A_HX] = lerp(o[R + A_HX], -0.15, h);
+    }
+    if (this.attackT < 0) return;
+    const T = ATTACK_TIME[this.attackWeapon];
+    this.attackT += dt;
+    const u = this.attackT / T;
+    if (u >= 1) { this.attackT = -1; return; }
+    // in fast, out a little slower
+    const aw = smoothstep(u, 0, 0.08) * (1 - smoothstep(u, 0.72, 1));
+    const set = (i: number, v: number) => { o[i] = lerp(o[i], v, aw); };
+    switch (this.attackWeapon) {
+      case 'poings': {
+        // a jab: the fist shoots straight out, the shoulders turn into it
+        const A = this.punchLeft ? ARM_L : ARM_R, side = this.punchLeft ? 1 : -1;
+        const out = smoothstep(u, 0.05, 0.3) * (1 - smoothstep(u, 0.55, 0.95));
+        set(A + A_SW, lerp(0.9, 1.55, out)); set(A + A_AB, 0.12); set(A + A_EL, lerp(1.9, 0.08, out)); set(A + A_TW, 0);
+        set(SP_RY, side * 0.38 * out); set(HD_RY, -side * 0.25 * out);
+        break;
+      }
+      case 'epee': {
+        // wind up high on the right, slash down across the front, follow through low on the left
+        const up = smoothstep(u, 0, 0.22), cut = smoothstep(u, 0.22, 0.5);
+        set(R + A_SW, lerp(lerp(0.4, 2.7, up), 0.75, cut));
+        set(R + A_AB, lerp(lerp(0.2, 0.55, up), -0.05, cut));
+        set(R + A_EL, lerp(lerp(1.2, 0.5, up), 0.25, cut));
+        set(R + A_TW, lerp(0.3 * up, -0.55, cut));
+        set(SP_RY, lerp(-0.35 * up, 0.42, cut)); set(SP_RX, 0.12 * cut);
+        break;
+      }
+      case 'hache': {
+        // both arms out, the big axe held flat: the body is spun round once by the player module (yaw)
+        const out = smoothstep(u, 0, 0.18);
+        set(R + A_SW, 1.25 * out); set(R + A_AB, lerp(0.2, 1.05, out)); set(R + A_EL, 0.15); set(R + A_TW, -1.35 * out);
+        set(ARM_L + A_SW, 0.9 * out); set(ARM_L + A_AB, lerp(0.2, 1.2, out)); set(ARM_L + A_EL, 0.25);
+        set(SP_RX, -0.08); set(HD_RX, -0.1);
+        break;
+      }
+      case 'arbalete': {
+        // arm straight out at the target, a kick of recoil
+        const aim = smoothstep(u, 0, 0.15), kick = Math.exp(-Math.max(0, u - 0.15) * 14) * smoothstep(u, 0.1, 0.16);
+        set(R + A_SW, lerp(0.4, 1.5 + 0.35 * kick, aim)); set(R + A_AB, 0.04); set(R + A_EL, lerp(1.2, 0.06 + 0.3 * kick, aim)); set(R + A_TW, 0);
+        set(R + A_HX, 0); set(SP_RY, 0.25 * aim); set(HD_RY, -0.2 * aim);
+        break;
+      }
+      case 'baton': {
+        // raise the staff, then thrust it forward: the fireball leaves from its head
+        const lift = smoothstep(u, 0, 0.25), thrust = smoothstep(u, 0.25, 0.45);
+        set(R + A_SW, lerp(lerp(0.4, 2.2, lift), 1.45, thrust)); set(R + A_AB, 0.1);
+        set(R + A_EL, lerp(lerp(1.2, 0.8, lift), 0.1, thrust)); set(R + A_TW, 0);
+        set(SP_RX, lerp(-0.12 * lift, 0.16, thrust)); set(SP_RY, 0.2 * thrust);
+        break;
+      }
+    }
   }
 
   private apply(o: Float32Array): void {

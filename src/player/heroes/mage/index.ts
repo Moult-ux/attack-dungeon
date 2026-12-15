@@ -13,6 +13,7 @@ import { ClipMachine, buildGlideClip } from '../shared/clips';
 import { disposeObject } from '../shared/dispose';
 import { createRimLight } from '../shared/materials';
 import { HeroRig } from '../shared/rig';
+import { MageCombat } from './combat';
 
 /** Body scale: the mage is ≈ 1.75 m to the hat brim, ≈ 2.1 m to the tip of the hat. */
 const MODEL_SCALE = 0.78;
@@ -27,6 +28,9 @@ class Mage implements HeroModel {
   private readonly clips: ClipMachine;
 
   private readonly model: THREE.Object3D;
+  /** « La Nuit des Zombies »: weapon in the right hand (KayKit handslot frame) and the strike poses. */
+  readonly weaponMount = new THREE.Object3D();
+  private readonly combat: MageCombat;
 
   constructor({ model, clips, bones }: AdventurerRig) {
     this.model = model;
@@ -66,6 +70,15 @@ class Mage implements HeroModel {
     this.rig.setAnchor('handR', bones.get('hand.r'));
     this.rig.setAnchor('footL', bones.get('foot.l'));
     this.rig.setAnchor('footR', bones.get('foot.r'));
+
+    // The weapon slot of the original KayKit rig (`handslot.r`, dropped by tools/build-hero.mjs): same offset and
+    // turn from `hand.r` as in the source file, the weapons a little smaller than KayKit's.
+    this.weaponMount.name = 'hero-weapon-mount';
+    this.weaponMount.position.set(0, 0.096, -0.0575);
+    this.weaponMount.quaternion.set(0, 0, Math.SQRT1_2, Math.SQRT1_2);
+    this.weaponMount.scale.setScalar(0.82);
+    bones.get('hand.r')?.add(this.weaponMount);
+    this.combat = new MageCombat(this.rig.root, bones.get('chest'), bones.get('upperarm.r'), bones.get('lowerarm.r'), bones.get('upperarm.l'), bones.get('lowerarm.l'));
   }
 
   get gliderAmount(): number { return this.rig.gliderAmount; }
@@ -75,6 +88,7 @@ class Mage implements HeroModel {
   update(f: HeroFrame): void {
     this.clips.update(f);
     this.rig.update(f);
+    this.combat.update(f);
     // Rim light follows the sky: cool at midday, warm at dusk.
     this.rim.update(f.timeOfDay);
   }

@@ -29,6 +29,9 @@ import { setGliderSkin, setGliderTimeOfDay } from './heroes/shared/glider';
 import type { HeroFrame, HeroModel } from './heroes/types';
 import { Studio } from './studio';
 import { JUMP_SPEED, TUNE } from './tuning';
+import { ATTACK_TIME } from './heroes/types';
+import { combat } from './combat';
+import { WeaponInHand } from './weapon';
 
 let ctrl: PlayerController;
 let rig: CameraRig;
@@ -45,6 +48,13 @@ let heroPrewarm = 0;
 /** Last `ctrl.warpCount` shown to the hero; -1 forces a warped frame (new hero, back from the studio). */
 let heroWarp = -1;
 let swapping: Promise<void> = Promise.resolve();
+
+// ---------------------------------------------------------------- « La Nuit des Zombies » (no-ops in the Cité)
+let weaponHand: WeaponInHand | null = null;
+/** `player:attack` seen since the last hero frame. */
+let attackLatch = false;
+/** Seconds into the axe's spinning strike (-1 = not spinning): the drawn hero turns round once. */
+let spinT = -1;
 
 // ---------------------------------------------------------------- fitting room (shop screen open)
 /** Hover height above the rug and how long the hero takes to rise into the pose / settle back. */
@@ -98,7 +108,7 @@ function itemColours(item: Item): number[] {
 const frame: HeroFrame = {
   dt: 0, time: 0, position: new THREE.Vector3(), yaw: 0, velocity: new THREE.Vector3(), speed: 0,
   grounded: false, airTime: 0, gliding: false, inUpdraft: false, turnRate: 0, sliding: false, dead: false,
-  jumped: false, landed: 0, gliderOpened: false, warped: false, cheering: false, timeOfDay: 0,
+  jumped: false, landed: 0, gliderOpened: false, warped: false, cheering: false, timeOfDay: 0, weapon: null, attack: false,
 };
 
 /** Controller state → the frame handed to the hero. */
@@ -115,6 +125,9 @@ function fillFrame(dt: number, ctx: GameContext): HeroFrame {
   heroWarp = ctrl.warpCount;
   f.cheering = ctx.game.phase === 'won' && !ctx.game.freeRoam;
   f.timeOfDay = ctx.env.timeOfDay;
+  f.weapon = ctx.zombies ? ctx.zombies.weapon : null;
+  f.attack = attackLatch;
+  attackLatch = false;
   return f;
 }
 
@@ -139,7 +152,7 @@ function install(next: HeroModel, key: HeroKey, ctx: GameContext): void {
   const f = fillFrame(0, ctx);
   f.jumped = false; f.landed = 0; f.gliderOpened = false;
   next.update(f);
-  if (old) { next.root.visible = old.root.visible; old.root.removeFromParent(); old.dispose(); }
+  if (old) { weaponHand?.detach(); next.root.visible = old.root.visible; old.root.removeFromParent(); old.dispose(); }
   if (studio?.active) { next.prewarm = false; studio.pose('idle'); }
 }
 
@@ -169,6 +182,7 @@ export const playerModule: GameModule = {
     rig = new CameraRig(world);
     effects = new PlayerEffects(ctx, world);
     studio = new Studio(ctx, () => hero);
+    weaponHand = new WeaponInHand(ctx);
 
     // Initial placement (refined in start(), once the collision world exists).
     ctrl.pos.set(...ctx.level.spawn.position); ctrl.renderPos.copy(ctrl.pos); ctrl.yaw = ctrl.renderYaw = ctx.level.spawn.yaw;
@@ -215,6 +229,19 @@ export const playerModule: GameModule = {
     p.heroes = HERO_LIST;
     p.setHero = (k) => setHero(k, ctx);
     p.spinFitting = spinFittingRoom;
+
+    // ---- « La Nuit des Zombies »: what src/zombies may do to the body (see combat.ts)
+    if (ctx.world === 'zombies') {
+      ctx.events.on('player:attack', (e) => { attackLatch = true; if (e.weapon === 'hache') spinT = 0; });
+      combat.face = (yaw) => { if (!ctrl.gliding && !ctrl.dead) ctrl.yaw = yaw; };
+      combat.knock = (dx, dz, speed, hop) => {
+        if (ctrl.dead) return;
+        const l = Math.hypot(dx, dz) || 1;
+        ctrl.vel.x = (dx / l) * speed; ctrl.vel.z = (dz / l) * speed;
+        if (hop > 0 && !ctrl.gliding) { ctrl.vel.y = Math.max(ctrl.vel.y, hop); ctrl.grounded = false; }
+      };
+      combat.hand = (out) => hero.getAnchor('handR', out);
+    }
 
     (window as any).__player = {
       ctrl, rig, effects, studio, tune: TUNE, jumpSpeed: JUMP_SPEED,
@@ -273,6 +300,7 @@ export const playerModule: GameModule = {
     if (studio.active) {
       // Character-sheet stage: no physics, no chase camera, no effects; the studio poses the hero itself.
       effects.hide();
+      weaponHand?.update(hero, null);
       studio.update();
       heroWarp = -1;
       return;
@@ -298,10 +326,18 @@ export const playerModule: GameModule = {
 
     const f = fillFrame(dt, ctx);
     fittingRoom(dt, ctx, f);
+    if (spinT >= 0) {
+      // the axe: one full turn, quick in the middle (the drawn hero only; the body keeps its heading)
+      spinT += dt;
+      const u = spinT / ATTACK_TIME.hache;
+      if (u >= 1) spinT = -1; else f.yaw += Math.PI * 2 * smooth01(Math.min(1, u * 1.25));
+    }
     hero.update(f);
+    weaponHand?.update(hero, f.weapon);
     rig.update(dt, ctx, ctrl);
     // Too close to see anything but the inside of the hat: hide the body.
-    hero.root.visible = rig.distance > 1.1 || ctx.game.phase !== 'playing' || fitK > 0;
+    hero.root.visible = (rig.distance > 1.1 || ctx.game.phase !== 'playing' || fitK > 0)
+      && !(combat.blink && Math.floor(ctx.elapsed * 14) % 3 === 0);
     effects.airJump = ctrl.justAirJumped;
     effects.fittingWind = fitting && fitK > 0.6 ? fitWind : null;
     effects.update(dt, ctx, ctrl, hero, drawPos);
