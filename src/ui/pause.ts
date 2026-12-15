@@ -3,6 +3,7 @@ import { applyTier } from '../core/quality';
 import { button, h } from './dom';
 import { controlChips, type Device } from './controls';
 import { createHeroPicker } from './heroes';
+import { createWorldSwitch } from './worlds';
 import { playIcon, restartIcon } from './icons';
 import { enterFullscreen, exitFullscreen, fullscreenAvailable, isFullscreen, prefs, setMuted } from './prefs';
 
@@ -101,6 +102,10 @@ export function createPause(ctx: GameContext, onResume: () => void, onMuteChange
   };
   el.querySelector('.cp-row-foot')!.appendChild(restart);
 
+  // --- the other world, asked twice too (it reloads the page)
+  const world = createWorldSwitch(ctx);
+  el.querySelector('.cp-row-hero')!.after(world.el);
+
   // A tap on the dimmed backdrop resumes too.
   el.addEventListener('click', (e) => { if (e.target === el) onResume(); });
 
@@ -111,8 +116,8 @@ export function createPause(ctx: GameContext, onResume: () => void, onMuteChange
     get isOpen() { return isOpen; },
     open(device) {
       isOpen = true;
-      controls.innerHTML = controlChips(device);
-      sound.sync(); fs?.sync(); syncQuality(); heroPicker.sync(); disarm();
+      controls.innerHTML = controlChips(device, ctx.world);
+      sound.sync(); fs?.sync(); syncQuality(); heroPicker.sync(); disarm(); world.disarm();
       el.classList.add('open');
       if (device !== 'touch') { try { resume.focus({ preventScroll: true }); } catch { /* ignore */ } }
     },

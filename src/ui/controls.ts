@@ -1,5 +1,6 @@
 import { inputBridge } from '../input/bridge';
-import { glideIcon, jumpIcon, mouseIcon, padButtonIcon, starIcon, stickIcon, swipeIcon, updraftIcon } from './icons';
+import type { WorldKey } from '../core/types';
+import { glideIcon, jumpIcon, mouseIcon, padButtonIcon, starIcon, stickIcon, swipeIcon, updraftIcon, weaponIcon } from './icons';
 
 export type Device = 'keyboard' | 'touch' | 'gamepad';
 
@@ -11,25 +12,29 @@ export const moveKeys = () => {
 };
 const ico = (svg: string) => `<span class="cp-hint-ico">${svg}</span>`;
 
-/** Title-screen recap: three chips adapted to the device in hand. */
-export function controlChips(device: Device): string {
-  const chip = (icon: string, text: string) => `<div class="cp-chip">${icon}<span>${text}</span></div>`;
+/** Title-screen recap: three chips adapted to the device in hand (four in the zombie world: + attack). */
+export function controlChips(device: Device, world: WorldKey = 'cite'): string {
+  const chip = (icon: string, text: string, cls = '') => `<div class="cp-chip${cls}">${icon}<span>${text}</span></div>`;
+  const z = world === 'zombies';
   if (device === 'touch') {
     return chip(ico(stickIcon()), 'Pouce gauche<br><b>Bouger</b>')
       + chip(ico(swipeIcon), 'Pouce droit<br><b>Regarder</b>')
-      + chip(ico(jumpIcon), 'Bouton<br><b>Sauter · Planer</b>');
+      + chip(ico(jumpIcon), z ? 'Bouton<br><b>Sauter</b>' : 'Bouton<br><b>Sauter · Planer</b>')
+      + (z ? chip(ico(weaponIcon('epee')), 'Bouton rouge<br><b>Attaquer</b>', ' cp-chip-attack') : '');
   }
   if (device === 'gamepad') {
     return chip(ico(stickIcon('L')), '<b>Bouger</b>')
       + chip(ico(stickIcon('R')), '<b>Regarder</b>')
-      + chip(ico(padButtonIcon('A')), '<b>Sauter · Planer</b>');
+      + chip(ico(padButtonIcon('A')), '<b>Sauter · Planer</b>')
+      + (z ? chip(ico(padButtonIcon('X', '#6cb8ff')), '<b>Attaquer</b>', ' cp-chip-attack') : '');
   }
   return chip(moveKeys(), '<b>Bouger</b>')
     + chip(ico(mouseIcon), '<b>Regarder</b>')
-    + chip(key('Espace', true), '<b>Sauter · Planer</b>');
+    + chip(key('Espace', true), '<b>Sauter · Planer</b>')
+    + (z ? chip(`<span class="cp-chip-or">${ico(mouseIcon)}<small>clic</small>${key('F')}</span>`, '<b>Attaquer</b>', ' cp-chip-attack') : '');
 }
 
-export type HintId = 'move' | 'look' | 'jump' | 'glideIntro' | 'glide' | 'updraftNear' | 'updraftIn' | 'finale';
+export type HintId = 'move' | 'look' | 'jump' | 'glideIntro' | 'glide' | 'updraftNear' | 'updraftIn' | 'finale' | 'attack' | 'weapons';
 
 /** In-game contextual hint, worded for the device in hand. */
 export function hintHtml(id: HintId, device: Device): string {
@@ -62,5 +67,14 @@ export function hintHtml(id: HintId, device: Device): string {
       return `${ico(updraftIcon)}<span><b>Courant ascendant !</b> Laisse-toi porter…</span>`;
     case 'finale':
       return `${ico(starIcon)}<span>La cité se réveille… <b>regarde le beffroi !</b></span>`;
+    case 'attack':
+      if (device === 'touch') return `${ico(weaponIcon('poings'))}<span>Appuie sur le <b>bouton rouge</b> pour attaquer les zombies</span>`;
+      if (device === 'gamepad') return `${ico(padButtonIcon('X', '#6cb8ff'))}<span>pour <b>attaquer</b> les zombies</span>`;
+      if (inputBridge.pointerLocked || inputBridge.lockRefused) return `${ico(mouseIcon)}<span><b>Clique</b> ou appuie sur ${key('F')} pour attaquer</span>`;
+      return `${key('F')}<span>pour <b>attaquer</b> les zombies</span>`;
+    case 'weapons':
+      if (device === 'touch') return `${ico(weaponIcon('epee'))}<span><b>Touche une arme</b> de la barre pour la prendre en main</span>`;
+      if (device === 'gamepad') return `${ico(padButtonIcon('LB', '#d8dcff'))}<span>${'<b>LB</b> / <b>RB</b>'} pour changer d’arme</span>`;
+      return `<span class="cp-hint-keys">${key('1')}…${key('5')}</span><span>ou ${key(inputBridge.keyLabels.cycle)} / la <b>molette</b> pour changer d’arme</span>`;
   }
 }

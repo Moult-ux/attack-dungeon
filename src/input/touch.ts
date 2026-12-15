@@ -1,6 +1,6 @@
 import type { GameContext } from '../core/types';
 import { inputBridge } from './bridge';
-import { glideIcon, jumpIcon } from '../ui/icons';
+import { glideIcon, jumpIcon, weaponIcon } from '../ui/icons';
 import './touch.css';
 
 const DEAD = 0.14;            // joystick dead zone (fraction of the radius)
@@ -8,11 +8,13 @@ const LOOK_SENS = 0.0062;     // rad per CSS px (yaw); pitch is a little slower
 const PITCH_RATIO = 0.8;
 const AIR_DEBOUNCE = 0.12;    // s — avoids label flicker on stairs and bumps
 
-export interface TouchSource { x: number; y: number; jump: boolean; update(dt: number, active: boolean): void }
+export interface TouchSource { x: number; y: number; jump: boolean; /** « attaque » button held (zombie world). */ attack: boolean; update(dt: number, active: boolean): void }
 
 /**
  * Two-thumb controls: floating joystick on the left, drag-to-look everywhere else, jump/glide button
  * bottom-right. True multi-touch through pointer events (each finger keeps its role until it lifts).
+ * In « La Nuit des Zombies » only, a big round « attaque » button sits beside the jump button: it shows the weapon in
+ * hand and a readiness ring (`ctx.zombies.ready`); like the jump button, sliding the thumb on it turns the camera.
  */
 export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSource {
   const canvas = ctx.canvas;
@@ -25,11 +27,23 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
        <span class="cp-jump-ico a">${jumpIcon}</span><span class="cp-jump-ico b">${glideIcon}</span>
        <span class="cp-jump-label">Sauter</span>
      </button>`;
+  const zombies = ctx.world === 'zombies';
+  if (zombies) {
+    layer.classList.add('cp-touch-zombies');
+    layer.insertAdjacentHTML('beforeend',
+      `<button type="button" class="cp-attack" tabindex="-1" aria-label="Attaque">
+         <span class="cp-attack-ready"></span>
+         <span class="cp-attack-ico"></span>
+         <span class="cp-jump-label cp-attack-label">Attaque</span>
+       </button>`);
+  }
   ctx.uiRoot.appendChild(layer);
   const joy = layer.querySelector('.cp-joy') as HTMLElement;
   const knob = layer.querySelector('.cp-joy-knob') as HTMLElement;
   const jumpBtn = layer.querySelector('.cp-jump') as HTMLButtonElement;
   const jumpLabel = layer.querySelector('.cp-jump-label') as HTMLElement;
+  const attackBtn = layer.querySelector('.cp-attack') as HTMLButtonElement | null;
+  const attackIco = layer.querySelector('.cp-attack-ico') as HTMLElement | null;
 
   // Travel of the stick in px (3.3em of the UI font size, which follows the screen size: measured when a thumb lands).
   let radius = 48;
@@ -41,9 +55,12 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
   const lookId = [-1, -1, -1], lookX = [0, 0, 0], lookY = [0, 0, 0];
   // --- jump button
   let jumpId = -1, jumpX = 0, jumpY = 0, jumpDrag = false;
+  // --- attack button (zombie world)
+  let attackId = -1, attackX = 0, attackY = 0, attackDrag = false;
+  let shownWeapon = '', shownReady = -1;
 
   const src: TouchSource = {
-    x: 0, y: 0, jump: false,
+    x: 0, y: 0, jump: false, attack: false,
     update(dt, active) {
       const show = active && ctx.input.lastDevice === 'touch';
       if (show !== shown) {
@@ -63,6 +80,18 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
         const label = mode > 0 ? 'Planer' : 'Sauter';
         jumpLabel.textContent = label;
         jumpBtn.setAttribute('aria-label', label);
+      }
+      // Attack button face: the weapon in hand, and how ready it is (the ring fills up, then flashes once).
+      const z = ctx.zombies;
+      if (attackBtn && attackIco && z) {
+        if (z.weapon !== shownWeapon) { shownWeapon = z.weapon; attackIco.innerHTML = weaponIcon(z.weapon); attackBtn.dataset.weapon = z.weapon; }
+        const r = z.ready >= 0.999 ? 1 : Math.max(0, z.ready);
+        if (Math.abs(r - shownReady) > 0.02 || (r === 1 && shownReady !== 1)) {
+          if (r === 1 && shownReady >= 0 && shownReady < 1) { attackBtn.classList.remove('flash'); void attackBtn.offsetWidth; attackBtn.classList.add('flash'); }
+          shownReady = r;
+          attackBtn.style.setProperty('--ready', r.toFixed(3));
+          attackBtn.classList.toggle('ready', r === 1);
+        }
       }
     },
   };
@@ -99,9 +128,14 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
     jumpId = -1; src.jump = false; jumpDrag = false;
     jumpBtn.classList.remove('down');
   }
+  function attackEnd() {
+    attackId = -1; src.attack = false; attackDrag = false;
+    attackBtn?.classList.remove('down');
+  }
   function releaseAll() {
     if (joyId >= 0) joyEnd();
     if (jumpId >= 0) jumpEnd();
+    if (attackId >= 0) attackEnd();
     lookId[0] = lookId[1] = lookId[2] = -1;
   }
 
@@ -180,6 +214,37 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
   jumpBtn.addEventListener('pointercancel', jumpUp);
   jumpBtn.addEventListener('lostpointercapture', jumpUp);
   jumpBtn.addEventListener('click', (e) => e.preventDefault());
+
+  // Attack button: press = strike (held = repeat at the weapon's cadence); sliding the thumb turns the camera.
+  if (attackBtn) {
+    attackBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (e.pointerType !== 'mouse') ctx.input.lastDevice = 'touch';
+      if (attackId >= 0 || !shown || !isActive()) return;
+      attackId = e.pointerId; attackX = e.clientX; attackY = e.clientY; attackDrag = false;
+      try { attackBtn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      src.attack = true;
+      ctx.input.attackPressed = true;
+      attackBtn.classList.add('down');
+    });
+    attackBtn.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== attackId) return;
+      const dx = e.clientX - attackX, dy = e.clientY - attackY;
+      if (!attackDrag) {
+        if (Math.hypot(dx, dy) < 10) return;
+        attackDrag = true;
+      } else if (isActive()) {
+        ctx.input.look.x += dx * LOOK_SENS;
+        ctx.input.look.y -= dy * LOOK_SENS * PITCH_RATIO;
+      }
+      attackX = e.clientX; attackY = e.clientY;
+    });
+    const attackUp = (e: PointerEvent) => { if (e.pointerId === attackId) attackEnd(); };
+    attackBtn.addEventListener('pointerup', attackUp);
+    attackBtn.addEventListener('pointercancel', attackUp);
+    attackBtn.addEventListener('lostpointercapture', attackUp);
+    attackBtn.addEventListener('click', (e) => e.preventDefault());
+  }
 
   addEventListener('blur', releaseAll);
   document.addEventListener('visibilitychange', releaseAll);

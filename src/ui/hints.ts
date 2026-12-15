@@ -13,7 +13,10 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
   el.appendChild(inner);
   root.appendChild(el);
 
-  const done = { move: false, look: false, jump: false, glideIntro: false, glide: false, updraft: false };
+  const done = { move: false, look: false, jump: false, glideIntro: false, glide: false, updraft: false, attack: false, weapons: false };
+  const zombies = ctx.world === 'zombies';
+  ctx.events.on('player:attack', () => { done.attack = true; });
+  ctx.events.on('weapon:switched', () => { done.weapons = true; });
   let current: HintId | null = null;
   let shownFor = 0;          // seconds the current hint has been visible
   let playTime = 0;
@@ -59,6 +62,8 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
       if (Math.hypot(inp.move.x, inp.move.y) > 0.3) moveTime += dt;
       lookAmount += Math.abs(inp.look.x) + Math.abs(inp.look.y);
       if (inp.jumpPressed && p.grounded) done.jump = true;
+      if (inp.attackPressed) done.attack = true;
+      if (inp.weaponCycle !== 0 || inp.weaponSlot >= 0) done.weapons = true;
       if (p.gliding) done.glide = true;
       if (moveTime > 0.9) done.move = true;
       if (lookAmount > 0.7) done.look = true;
@@ -85,6 +90,13 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
         }
         // …but the basics come first.
         if (want && !done.move) want = null;
+      }
+      // Zombie world: how to strike comes right after moving (and before looking around); how to change weapon once
+      // there is a real choice (two weapons besides the fists).
+      const z = zombies ? ctx.zombies : null;
+      if (!want && z && done.move && playTime > 1.4) {
+        if (!done.attack) { want = 'attack'; if (current === 'attack' && shownFor > 16) { done.attack = true; want = null; } }
+        else if (!done.weapons && z.weapons.length >= 3) { want = 'weapons'; if (current === 'weapons' && shownFor > 7) { done.weapons = true; want = null; } }
       }
       if (!want && playTime > 1.4) {
         if (!done.move) want = 'move';

@@ -57,4 +57,34 @@ export const SVG_DEFS = `<svg class="cp-defs" width="0" height="0" aria-hidden="
   <linearGradient id="cp-cyan" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#f0ffff"/><stop offset=".5" stop-color="#7ff3ff"/><stop offset="1" stop-color="#2bb7f0"/>
   </linearGradient>
+  <linearGradient id="cz-mint" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#e2ffe6"/><stop offset=".48" stop-color="#8cf0a0"/><stop offset=".52" stop-color="#5fdc7e"/><stop offset="1" stop-color="#22a85a"/>
+  </linearGradient>
+  <linearGradient id="cz-red" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff0d8"/><stop offset=".46" stop-color="#ffa060"/><stop offset=".5" stop-color="#ff7a45"/><stop offset="1" stop-color="#e8343a"/>
+  </linearGradient>
+  <linearGradient id="cz-dawn" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fffbe8"/><stop offset=".46" stop-color="#ffd0a8"/><stop offset=".5" stop-color="#ffb08a"/><stop offset="1" stop-color="#ff6fa0"/>
+  </linearGradient>
+  <linearGradient id="cz-lilac" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#efe6ff"/><stop offset="1" stop-color="#c3aaff"/>
+  </linearGradient>
+  <linearGradient id="cz-heart" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ff9aae"/><stop offset=".55" stop-color="#ff4766"/><stop offset="1" stop-color="#d81e4a"/>
+  </linearGradient>
+  <linearGradient id="cz-steel" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#d6e4f5"/><stop offset="1" stop-color="#8ea6c8"/>
+  </linearGradient>
+  <linearGradient id="cz-skin" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffe2c4"/><stop offset="1" stop-color="#f2aa78"/>
+  </linearGradient>
+  <radialGradient id="cz-orb" cx=".4" cy=".35" r=".7">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#8ff8ff"/><stop offset=".75" stop-color="#2fc4f0"/><stop offset="1" stop-color="#c04ae0"/>
+  </radialGradient>
+  <radialGradient id="cz-moon" cx=".4" cy=".35" r=".75">
+    <stop offset="0" stop-color="#fffef0"/><stop offset=".6" stop-color="#fff0a8"/><stop offset="1" stop-color="#ffd25a"/>
+  </radialGradient>
+  <radialGradient id="cz-sun" cx=".4" cy=".35" r=".75">
+    <stop offset="0" stop-color="#fffbe0"/><stop offset=".6" stop-color="#ffd24a"/><stop offset="1" stop-color="#ff8a3c"/>
+  </radialGradient>
 </defs></svg>`;
