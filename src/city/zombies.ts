@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import { getWorldLayout } from '../world';
 import { C, type Dress, type Island, faceTo, place, props, trs } from './context';
 import {
-  N, anvil, candles, cart, deadTree, forge, grave, hangingLantern, hookLantern, ironFence, prismGeometry, pumpkin, scarecrow, shed, stick, vine, woodFence,
+  N, anvil, bv, candles, cart, deadTree, forge, grave, hangingLantern, hookLantern, ironFence, prismGeometry, pumpkin, scarecrow, shed, stick, vine, woodFence,
 } from './night';
 
 const RAD = Math.PI / 180;
@@ -66,15 +66,15 @@ export function buildWatchtower(d: Dress): void {
     b.lathe(0, 0, 0, [[R + 0.7, 0], [R + 0.7, 0.7], [R + 0.4, 1.0], [R + 0.15, STONE_TOP - 0.4], [R + 0.45, STONE_TOP], [R + 0.45, STONE_TOP + 0.35], [R + 0.2, STONE_TOP + 0.35]], N.stone, { sides: 8, flat: true, shadeBottom: 0.66 });
     for (let i = 0; i < 26; i++) {
       const a = rand() * 360, yy = 1.4 + rand() * (STONE_TOP - 2.4), [x, z] = at(a, R + 0.18);
-      b.box(x, yy, z, 0.7 + rand() * 0.6, 0.4, 0.3, rand() < 0.5 ? N.stoneLight : N.stoneDark, { yaw: outward(a), bevel: 0.06 });
+      b.box(x, yy, z, 0.7 + rand() * 0.6, 0.4, 0.3, rand() < 0.5 ? N.stoneLight : N.stoneDark, { yaw: outward(a), bevel: bv(0.06) });
     }
     // ---- door toward the square, with a lamp
     {
       const [x, z] = at(toSquare, R + 0.3);
       b.with(trs(x, 0, z, outward(toSquare)), () => {
-        b.box(0, 1.35, 0, 2.1, 2.7, 0.6, N.stoneDark, { bevel: 0.1 });
+        b.box(0, 1.35, 0, 2.1, 2.7, 0.6, N.stoneDark, { bevel: bv(0.1) });
         b.drum(0, 2.7, 0, 1.05, 0.6, N.stoneDark, { sides: 14 });
-        b.box(0, 1.15, 0.2, 1.4, 2.3, 0.35, C.woodDark, { bevel: 0.04 });
+        b.box(0, 1.15, 0.2, 1.4, 2.3, 0.35, C.woodDark, { bevel: bv(0.04) });
         b.drum(0, 2.3, 0.2, 0.7, 0.35, C.woodDark, { sides: 12 });
         for (const sy of [0.6, 1.8]) b.box(0, sy, 0.39, 1.3, 0.1, 0.04, C.iron);
         b.blob(0.42, 1.2, 0.42, 0.08, C.gold, { detail: 0 });
@@ -183,9 +183,9 @@ export function dressHameau(d: Dress, I: Island): void {
   const hA = crookedHouse(d, I, 'home_A', 32, 18.2, ROOF.plum, { turn: 0.15, lean: 0.05 });
   const hB = crookedHouse(d, I, 'home_B', 60, 19.2, ROOF.teal, { turn: -0.1, lean: -0.045 });
   const tav = crookedHouse(d, I, 'tavern', 110, 19.4, ROOF.rust, { scale: 0.8, turn: 0.12, lean: 0.03, lit: 1 });
-  const hC = crookedHouse(d, I, 'home_B', 270, 19.0, ROOF.mustard, { turn: 0.18, lean: 0.06 });
+  const hC = crookedHouse(d, I, 'home_B', 278, 19.0, ROOF.mustard, { turn: 0.18, lean: 0.06 });
   const hD = crookedHouse(d, I, 'home_A', 4, 19.6, ROOF.slate, { turn: -0.2, lean: -0.06 });
-  const smith = crookedHouse(d, I, 'blacksmith', 300, 21.0, ROOF.moss, { scale: 0.75, turn: -0.05, lean: 0.02 });
+  crookedHouse(d, I, 'blacksmith', 300, 21.0, ROOF.moss, { scale: 0.75, turn: -0.05, lean: 0.02 });
   // a burnt-out ruin on the way to the pumpkin patch
   { const [x, z] = P(176, 20.6); place(d, 'destroyed', x, y, z, faceTo(x, z, I.x, I.z) + 0.4, { scale: 0.62, collide: 1.0 }); }
   d.smoke.chimney(tav[0] + 1.2, y + 9.1, tav[1] - 0.6, 4, 1.0, 6);
@@ -208,7 +208,6 @@ export function dressHameau(d: Dress, I: Island): void {
   const doors: [[number, number], number, number][] = [[hA, 1.7, 3.9], [hB, 2.0, 5.0], [hC, 2.0, 5.0], [hD, 1.7, 3.9], [tav, 2.4, 5.6]];
   for (const [h, w, f] of doors) doorPumpkins(d, h[0], y, h[1], faceTo(h[0], h[1], I.x, I.z), w, f);
   props(d, tav[0], y, tav[1], faceTo(tav[0], tav[1], I.x, I.z), [['barrel', -4.0, 5.2], ['barrel', -4.9, 4.6, 0.5], ['barrel', -4.4, 4.9, 1, 1, 1.05], ['crate_A_big', 4.2, 5.0, 0.3]]);
-  props(d, hD[0], y, hD[1], faceTo(hD[0], hD[1], I.x, I.z), [['crate_B_big', 3.4, 3.6, 0.4], ['crate_A_small', 3.5, 3.6, 0.9, 1, 1.05], ['sack', 3.0, 4.5, 1.2, 1.4]]);
   props(d, hC[0], y, hC[1], faceTo(hC[0], hC[1], I.x, I.z), [['resource_lumber', -4.4, 3.2, 0.3, 1.0], ['wheelbarrow', 4.2, 3.6, -0.7, 1.4]]);
 
   // ---- the blacksmith's corner around the sword cache (the rack itself is not built here)
@@ -216,26 +215,27 @@ export function dressHameau(d: Dress, I: Island): void {
     const cache = d.level.zombies?.caches.find((c) => c.id === 'w_epee');
     const [cx, , cz] = cache ? cache.position : [12.5, y, -9];
     const fy = cache ? cache.yaw : 0, fx = Math.sin(fy), fz = Math.cos(fy), rx = Math.cos(fy), rz = -Math.sin(fy);
-    anvil(d, cx - rx * 2.2 + fx * 0.2, y, cz - rz * 2.2 + fz * 0.2, fy + 0.5);
-    forge(d, cx + rx * 2.7 - fx * 0.9, y, cz + rz * 2.7 - fz * 0.9, fy - 0.35);
-    props(d, cx, y, cz, fy, [['barrel', -2.4, -2.4], ['bucket_water', -3.4, -1.4, 0, 1.2], ['resource_stone', 3.6, -2.6, 0.4, 0.7]]);
-    // a little cart of coal, and a grindstone
-    const gx = cx - rx * 3.6 + fx * 0.6, gz = cz - rz * 3.6 + fz * 0.6;
+    // everything stays on the forge side (right of the rack, seen from the square): the lane from the square to the
+    // rim at 315° (a `bord` spawn) runs past its left and stays free
+    const at = (r: number, f: number): [number, number] => [cx + rx * r + fx * f, cz + rz * r + fz * f];
+    { const [x, z] = at(0.6, -1.95); anvil(d, x, y, z, fy + 0.5); }
+    { const [x, z] = at(2.7, -0.9); forge(d, x, y, z, fy - 0.35); }
+    props(d, cx, y, cz, fy, [['barrel', 2.6, -2.7], ['bucket_water', 1.4, -3.1, 0, 1.2], ['resource_stone', 4.4, 0.7, 0.4, 0.7]]);
+    // a grindstone behind
+    const [gx, gz] = at(-0.4, -3.5);
     d.b.drum(gx, y + 0.75, gz, 0.55, 0.22, N.stoneLight, { sides: 12, yaw: fy + 1.2 });
     d.b.box(gx, y + 0.3, gz, 0.25, 0.6, 0.9, C.woodDark, { yaw: fy + 1.2 });
     d.col.cylinder(gx, gz, y, y + 1.2, 0.5, 'grindstone', 6);
   }
-  void smith;
 
   // ---- carts, a hay pile and fences on the side of the pumpkin patch
-  { const [x, z] = P(192, 15.2); cart(d, x, y, z, faceTo(x, z, I.x, I.z) + 1.9, 'pumpkins'); }
-  { const [x, z] = P(285, 13.0); cart(d, x, y, z, faceTo(x, z, I.x, I.z) - 1.2, 'hay'); }
-  { const [x, z] = P(5, 16.0); cart(d, x, y, z, 0.4, 'empty'); }
+  { const [x, z] = P(183, 14.5); cart(d, x, y, z, faceTo(x, z, I.x, I.z) + 1.9, 'pumpkins'); }
+  { const [x, z] = P(290, 12.0); cart(d, x, y, z, faceTo(x, z, I.x, I.z) - 1.2, 'hay'); }
   { const [x, z] = P(224, 22.5); props(d, x, y, z, 0.8, [['crate_long_C', 0, 0, 0.2], ['crate_long_empty', 0.4, 1.5, -0.3], ['barrel', 1.8, -0.6]]); }
 
   // ---- the chapel-facing garden: an old fence, a dead tree, pumpkins (the potion stand stands on its lawn)
   woodFence(d, [P(148, 23.2), P(156, 23.4), P(164, 23.0)], y);
-  deadTree(d, ...P(170, 23.5), y, 1.05);
+  { const [x, z] = P(170, 23.5); deadTree(d, x, y, z, 1.05); }
   { const [x, z] = P(150, 16.5); pumpkin(d, x, y, z, 0.5, { lit: true, yaw: faceTo(x, z, I.x, I.z), collide: true }); }
 
   // ---- dead trees between the houses and around the rim
@@ -243,7 +243,7 @@ export function dressHameau(d: Dress, I: Island): void {
     const [x, z] = P(deg, r); deadTree(d, x, y, z, s);
   }
   // pumpkins scattered on the lawns
-  for (const [deg, r, s] of [[42, 14.0, 0.42], [71, 13.2, 0.36], [205, 13.5, 0.4], [118, 13.0, 0.34], [315, 12.5, 0.38]] as const) {
+  for (const [deg, r, s] of [[42, 14.0, 0.42], [71, 13.2, 0.36], [205, 13.5, 0.4], [118, 13.0, 0.34], [332, 12.5, 0.38]] as const) {
     const [x, z] = P(deg, r); pumpkin(d, x, y, z, s, { lit: d.rand() < 0.6, yaw: faceTo(x, z, I.x, I.z) + (d.rand() - 0.5), low: true, collide: true });
   }
 
@@ -296,8 +296,10 @@ function crypt(d: Dress, x: number, y: number, z: number, yaw: number): void {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const L = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
   b.with(trs(x, y, z, yaw), () => {
-    b.box(0, 0.08, 0, W + 0.3, 0.16, D + 0.3, N.stoneDark, { bevel: 0.04 });
-    b.box(0, 0.165, 0, W - 2 * T, 0.01, D - 2 * T, 0x7d7896);
+    // flush floor (the axe rack stands on the ground level), a low plinth around the walls only
+    b.box(0, 0.025, 0, W - 2 * T + 0.02, 0.05, D - 2 * T + 0.02, 0x7d7896);
+    for (const sx of [-1, 1]) b.box(sx * (W / 2 - T / 2), 0.1, 0, T + 0.3, 0.2, D + 0.3, N.stoneDark, { bevel: bv(0.04) });
+    b.box(0, 0.1, -D / 2 + T / 2, W + 0.3, 0.2, T + 0.3, N.stoneDark, { bevel: bv(0.04) });
     b.box(0, HW / 2, -D / 2 + T / 2, W, HW, T, N.stone, { shadeBottom: 0.72 });
     for (const sx of [-1, 1]) b.box(sx * (W / 2 - T / 2), HW / 2, 0, T, HW, D, N.stone, { shadeBottom: 0.72 });
     const pw = (W - DW) / 2;
@@ -306,20 +308,20 @@ function crypt(d: Dress, x: number, y: number, z: number, yaw: number): void {
     // arch trim around the door top
     for (let i = 0; i <= 6; i++) {
       const a = (i / 6) * Math.PI;
-      b.box(Math.cos(a) * (DW / 2 + 0.12), DH - 0.55 + Math.sin(a) * 0.62, D / 2 + 0.04, 0.34, 0.3, 0.2, i % 2 ? N.stoneDark : N.stone, { roll: a - Math.PI / 2, bevel: 0.04 });
+      b.box(Math.cos(a) * (DW / 2 + 0.12), DH - 0.55 + Math.sin(a) * 0.62, D / 2 + 0.04, 0.34, 0.3, 0.2, i % 2 ? N.stoneDark : N.stone, { roll: a - Math.PI / 2, bevel: bv(0.04) });
     }
     // columns, cornice, gable roof, a little cross
     for (const sx of [-1, 1]) {
       b.cyl(sx * (DW / 2 + 0.55), 0.16, D / 2 + 0.38, 0.24, 0.2, HW - 0.3, N.stoneLight, { sides: 10 });
-      b.box(sx * (DW / 2 + 0.55), HW - 0.08, D / 2 + 0.38, 0.6, 0.2, 0.6, N.stone, { bevel: 0.04 });
+      b.box(sx * (DW / 2 + 0.55), HW - 0.08, D / 2 + 0.38, 0.6, 0.2, 0.6, N.stone, { bevel: bv(0.04) });
     }
-    b.box(0, HW + 0.08, 0.2, W + 0.5, 0.22, D + 0.9, N.stoneDark, { bevel: 0.05 });
+    b.box(0, HW + 0.08, 0.2, W + 0.5, 0.22, D + 0.9, N.stoneDark, { bevel: bv(0.05) });
     b.geo(prismGeometry(W + 0.7, 1.5, D + 1.0), trs(0, HW + 0.18, 0.2), 0x6f6a96, { shadeBottom: 0.8 });
     b.geo(prismGeometry(W - 0.6, 1.0, 0.1), trs(0, HW + 0.32, D / 2 + 0.72), N.stoneLight);
     b.box(0, HW + 2.0, D / 2 + 0.6, 0.16, 0.8, 0.16, N.stoneLight);
     b.box(0, HW + 2.1, D / 2 + 0.6, 0.5, 0.14, 0.16, N.stoneLight);
     // steps and the open iron gate (both leaves swung outward)
-    b.box(0, 0.08, D / 2 + 0.75, DW + 0.9, 0.16, 0.9, N.stoneLight, { bevel: 0.03 });
+    b.box(0, 0.04, D / 2 + 0.75, DW + 0.9, 0.08, 0.9, N.stoneLight, { bevel: bv(0.03) });
     for (const sx of [-1, 1]) {
       b.with(trs(sx * DW / 2, 0.2, D / 2 + 0.05, sx * 1.25), () => {
         for (let k = 0; k < 5; k++) b.box(-sx * (0.12 + k * 0.22), 1.1, 0, 0.04, 2.2, 0.04, N.iron);
@@ -332,18 +334,16 @@ function crypt(d: Dress, x: number, y: number, z: number, yaw: number): void {
   // lights: a lantern by the door, candles in the back corners of the crypt
   { const [lx, lz] = L(DW / 2 + 0.55, D / 2 + 0.95); hangingLantern(d, lx, y + 3.15, lz, 1, 0.3); d.lamps.push(V(lx, y + 2.5, lz)); }
   { const [lx, lz] = L(DW / 2 + 0.55, D / 2 + 0.38); d.b.box(lx, y + 3.2, lz, 0.06, 0.06, 0.6, C.iron, { yaw }); }
-  for (const sx of [-1, 1]) { const [cx, cz] = L(sx * 1.55, -1.75); candles(d, cx, y + 0.17, cz, 4, 0.0); }
+  for (const sx of [-1, 1]) { const [cx, cz] = L(sx * 1.55, -1.75); candles(d, cx, y + 0.05, cz, 4, 0.0); }
   // colliders: walls (the door stays open), the roof block, the steps are low enough to walk up
   const box = (lx: number, ly: number, lz: number, sx: number, sy: number, sz: number, label: string) => { const [wx, wz] = L(lx, lz); col.boxAt(wx, y + ly, wz, sx, sy, sz, yaw, label); };
   box(0, HW / 2, -D / 2 + T / 2, W, HW, T, 'crypt back');
   for (const sx of [-1, 1]) box(sx * (W / 2 - T / 2), HW / 2, 0, T, HW, D, 'crypt side');
-  for (const sx of [-1, 1]) box(sx * (DW / 2 + pw4(W, DW) / 2), HW / 2, D / 2 - T / 2, pw4(W, DW), HW, T, 'crypt front');
+  for (const sx of [-1, 1]) box(sx * (DW / 2 + (W - DW) / 4), HW / 2, D / 2 - T / 2, (W - DW) / 2, HW, T, 'crypt front');
   box(0, DH + (HW - DH) / 2, D / 2 - T / 2, DW, HW - DH, T, 'crypt lintel');
   box(0, HW + 0.7, 0.2, W + 0.6, 1.4, D + 0.9, 'crypt roof');
-  box(0, 0.08, 0, W + 0.3, 0.16, D + 0.3, 'crypt floor');
   for (const sx of [-1, 1]) box(sx * (DW / 2 + 0.55), HW / 2, D / 2 + 0.38, 0.5, HW, 0.5, 'crypt column');
 }
-const pw4 = (W: number, DW: number) => (W - DW) / 2;
 
 export function dressCimetiere(d: Dress, I: Island): void {
   const { P, y } = frame(I);
@@ -380,7 +380,7 @@ export function dressCimetiere(d: Dress, I: Island): void {
   // gate posts with lanterns at the bridge mouth
   for (const s of [-1, 1]) {
     const [x, z] = P(165.5 + s * 19, 13.9);
-    d.b.box(x, y + 1.0, z, 0.5, 2.0, 0.5, N.stoneDark, { bevel: 0.05 });
+    d.b.box(x, y + 1.0, z, 0.5, 2.0, 0.5, N.stoneDark, { bevel: bv(0.05) });
     d.b.box(x, y + 2.05, z, 0.62, 0.14, 0.62, N.stone);
     d.b.box(x, y + 2.35, z, 0.28, 0.42, 0.28, C.glass, { glow: 1.25, glowAt: 0.35 });
     d.b.cyl(x, y + 2.56, z, 0.24, 0.02, 0.2, C.iron, { sides: 4, yaw: Math.PI / 4 });
@@ -463,7 +463,7 @@ export function dressChapelle(d: Dress, I: Island): void {
       wallBlock(sx * W, lz, seg + 0.02, h, true, N.stone);
       // stone courses (a little proud of the wall, on both faces) and a few loose blocks on top
       for (let cy = 0.75; cy < h - 0.2; cy += 0.75) for (const f of [-1, 1]) b.box(X(sx * W + f * 0.31), y + cy, Z(lz), 0.03, 0.07, seg + 0.02, N.stoneDark);
-      if (!gap && rand() < 0.5) b.box(X(sx * W + (rand() - 0.5) * 0.15), y + h + 0.14, Z(lz + (rand() - 0.5) * 0.3), 0.62, 0.28, 0.66, N.stoneLight, { yaw: (rand() - 0.5) * 0.4, bevel: 0.05 });
+      if (!gap && rand() < 0.5) b.box(X(sx * W + (rand() - 0.5) * 0.15), y + h + 0.14, Z(lz + (rand() - 0.5) * 0.3), 0.62, 0.28, 0.66, N.stoneLight, { yaw: (rand() - 0.5) * 0.4, bevel: bv(0.05) });
       if (!gap && rand() < 0.4) b.blob(X(sx * (W + 0.32)), y + h * 0.5, Z(lz), 0.38, N.moss, { detail: 0, flat: true, scale: [0.5, 1.2, 1] });
     }
   }
@@ -471,7 +471,7 @@ export function dressChapelle(d: Dress, I: Island): void {
   for (let i = 0; i < 7; i++) {
     const a = rand() * Math.PI * 2, r = 4.2 + rand() * 3.5, x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r;
     if (Math.abs(x - ox) < W + 0.8 && z > Z(Z0) - 0.5 && z < Z(Z1)) continue;
-    b.box(x, y + 0.2, z, 0.6 + rand() * 0.4, 0.4, 0.5 + rand() * 0.3, rand() < 0.5 ? N.stone : N.stoneDark, { yaw: rand() * 3, roll: (rand() - 0.5) * 0.3, bevel: 0.05 });
+    b.box(x, y + 0.2, z, 0.6 + rand() * 0.4, 0.4, 0.5 + rand() * 0.3, rand() < 0.5 ? N.stone : N.stoneDark, { yaw: rand() * 3, roll: (rand() - 0.5) * 0.3, bevel: bv(0.05) });
   }
 
   // ---- façade with a standing arch doorway (open toward the tower: -Z)
@@ -481,7 +481,7 @@ export function dressChapelle(d: Dress, I: Island): void {
     for (const sx of [-1, 1]) wallBlock(sx * (DW / 2 + pw / 2), lz, pw, sx < 0 ? 4.6 : 3.2, false, N.stoneLight);
     for (let i = 0; i <= 8; i++) {
       const a = (i / 8) * Math.PI;
-      b.box(X(Math.cos(a) * (DW / 2 + 0.2)), y + 3.4 + Math.sin(a) * 1.25, Z(lz), 0.5, 0.42, 0.66, i % 2 ? N.stone : N.stoneLight, { roll: a - Math.PI / 2, bevel: 0.05 });
+      b.box(X(Math.cos(a) * (DW / 2 + 0.2)), y + 3.4 + Math.sin(a) * 1.25, Z(lz), 0.5, 0.42, 0.66, i % 2 ? N.stone : N.stoneLight, { roll: a - Math.PI / 2, bevel: bv(0.05) });
     }
     // the broken gable stub on the left
     b.geo(prismGeometry(2.4, 1.6, 0.6), trs(X(-W + 0.9), y + 4.6, Z(lz), 0, 1, 0, -0.1), N.stoneLight);
@@ -520,8 +520,8 @@ export function dressChapelle(d: Dress, I: Island): void {
   // ---- altar behind the staff (the cache stands in front of it), candles and a violet cloth
   {
     const az = cache ? cache.position[2] - oz + 2.0 : 7.0;
-    b.box(X(0), y + 0.5, Z(az), 2.2, 1.0, 0.8, N.stoneLight, { bevel: 0.06, shadeBottom: 0.75 });
-    b.box(X(0), y + 1.03, Z(az), 2.4, 0.1, 0.95, N.stone, { bevel: 0.03 });
+    b.box(X(0), y + 0.5, Z(az), 2.2, 1.0, 0.8, N.stoneLight, { bevel: bv(0.06), shadeBottom: 0.75 });
+    b.box(X(0), y + 1.03, Z(az), 2.4, 0.1, 0.95, N.stone, { bevel: bv(0.03) });
     b.box(X(0), y + 0.7, Z(az - 0.41), 0.9, 0.62, 0.03, N.cloth);
     b.box(X(0), y + 0.62, Z(az - 0.43), 0.9, 0.06, 0.02, C.gold);
     candles(d, X(-0.8), y + 1.08, Z(az), 3, 0.0);
@@ -532,18 +532,19 @@ export function dressChapelle(d: Dress, I: Island): void {
   // ---- broken pews (an aisle down the middle), a roof beam still spanning the nave, one fallen
   for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
     if (sx > 0 && k === 1) continue;
-    const lz = Z0 + 1.6 + k * 1.7, lx = sx * 1.55;
+    const lz = Z0 + 1.6 + k * 1.7, lx = sx * 1.75;
     const tilt = (rand() - 0.5) * 0.25;
     b.with(trs(X(lx), y, Z(lz), tilt), () => {
-      b.box(0, 0.42, 0, 1.6, 0.08, 0.42, C.wood, { bevel: 0.02 });
-      b.box(0, 0.75, -0.2, 1.6, 0.4, 0.06, C.woodDark, { pitch: -0.1 });
-      for (const s of [-0.7, 0.7]) b.box(s, 0.21, 0, 0.08, 0.42, 0.42, C.woodDark);
+      b.box(0, 0.42, 0, 1.4, 0.08, 0.42, C.wood, { bevel: bv(0.02) });
+      b.box(0, 0.75, -0.2, 1.4, 0.4, 0.06, C.woodDark, { pitch: -0.1 });
+      for (const s of [-0.6, 0.6]) b.box(s, 0.21, 0, 0.08, 0.42, 0.42, C.woodDark);
     });
-    col.boxAt(X(lx), y + 0.5, Z(lz), 1.6, 1.0, 0.55, tilt, 'pew');
+    col.boxAt(X(lx), y + 0.5, Z(lz), 1.4, 1.0, 0.55, tilt, 'pew');
   }
   b.box(X(0), y + 3.6, Z(4.1), 2 * W + 0.8, 0.3, 0.32, C.woodDark, { roll: 0.06 });
-  b.box(X(0.6), y + 0.9, Z(1.3), 0.3, 0.3, 4.2, C.woodDark, { pitch: 0.42, yaw: 0.3 });
-  col.boxAt(X(0.6), y + 0.6, Z(1.3), 0.6, 1.2, 3.6, 0.3, 'fallen beam');
+  // a fallen beam leaning against the right wall (out of the aisle)
+  b.box(X(W - 0.75), y + 0.95, Z(2.2), 0.3, 0.3, 4.2, C.woodDark, { pitch: 0.45, roll: 0.15 });
+  col.boxAt(X(W - 0.75), y + 0.6, Z(2.2), 0.45, 1.2, 3.6, 0, 'fallen beam');
 
   // ---- outside: a dead tree, pumpkins, a lantern near where you land from the tower
   deadTree(d, I.x + 6.2, y, I.z + 4.2, 0.95);

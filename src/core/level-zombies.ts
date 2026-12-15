@@ -44,9 +44,9 @@ const tower: Tower = { base: [-9, 50, -16], radius: 3.5, height: 20, platformRad
 
 const updrafts: Updraft[] = [
   // Beside the watchtower, on the square side: the only way up to its platform (top at y = 70). The column (r 2.2)
-  // stands 7.8 m from the tower axis, so it never grazes the platform (r 5); at its top (76) a nudge toward the
+  // stands 7.8 m from the tower axis, so it never grazes the platform (r 5); at its top (75) a nudge toward the
   // tower lands you on the platform.
-  { id: 'u_guet', base: [-5.18, 50, -9.2], radius: 2.2, height: 26, strength: 12 },
+  { id: 'u_guet', base: [-5.18, 50, -9.2], radius: 2.2, height: 25, strength: 12 },
 ];
 
 // ---------------------------------------------------------------- zombies

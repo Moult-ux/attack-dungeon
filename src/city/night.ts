@@ -15,6 +15,11 @@ export const N = {
   flame: 0xffc247, candle: 0xf6ead0, straw: 0xe5c060, cloth: 0x7d5bb5,
 } as const;
 
+/** Phones (tier `low`): plain boxes instead of chamfered ones (a chamfered box costs ~10× the triangles). */
+let LOW = false;
+export function setNightTier(low: boolean): void { LOW = low; }
+export const bv = (r: number): number => (LOW ? 0 : r);
+
 // ---------------------------------------------------------------------------------------------- shared geometry
 /** Unit pumpkin (radius 1, about 1.2 tall, sitting on y = 0), ribbed, smooth normals. Two levels of detail. */
 const pumpkinGeos = new Map<string, THREE.BufferGeometry>();
@@ -107,7 +112,7 @@ export function pumpkin(d: Dress, x: number, y: number, z: number, r: number, o:
   const col = o.color ?? (rand() < 0.3 ? N.pumpkinDark : N.pumpkin);
   const onAt = o.onAt ?? 0.22 + rand() * 0.06;
   b.with(trs(x, y, z, yaw), () => {
-    b.geo(pumpkinGeometry(o.low ? 1 : 0), trs(0, -0.04 * r, 0, rand() * 0.5, [r, r * sq, r]), col, { shadeBottom: 0.62 });
+    b.geo(pumpkinGeometry(o.low || d.quality.tier === 'low' ? 1 : 0), trs(0, -0.04 * r, 0, rand() * 0.5, [r, r * sq, r]), col, { shadeBottom: 0.62 });
     // curly stem + a leaf
     const top = 1.2 * r * sq - 0.17 * r;
     b.cyl(0, top, 0, 0.13 * r, 0.08 * r, 0.32 * r, N.stem, { sides: 5, roll: 0.25, pitch: 0.15 });
@@ -161,19 +166,19 @@ export function grave(d: Dress, x: number, y: number, z: number, yaw: number, ki
   const lean = (rand() - 0.5) * 0.22, tilt = -0.04 - rand() * 0.12;
   const stone = rand() < 0.5 ? N.stone : N.stoneLight;
   b.with(trs(x, y, z, yaw), () => {
-    b.box(0, 0.09, 0, 1.15, 0.18, 0.5, N.stoneDark, { bevel: 0.05 });
+    b.box(0, 0.09, 0, 1.15, 0.18, 0.5, N.stoneDark, { bevel: bv(0.05) });
     b.with(trs(0, 0.16, 0, 0, 1, tilt, lean), () => {
       if (kind === 0) {
-        b.box(0, 0.55, 0, 0.9, 1.1, 0.24, stone, { bevel: 0.06, shadeBottom: 0.72 });
+        b.box(0, 0.55, 0, 0.9, 1.1, 0.24, stone, { bevel: bv(0.06), shadeBottom: 0.72 });
         b.drum(0, 1.1, 0, 0.45, 0.24, stone, { sides: 14 });
         // engraved cross
         b.box(0, 0.95, 0.125, 0.1, 0.5, 0.02, N.stoneDark);
         b.box(0, 1.05, 0.125, 0.34, 0.09, 0.02, N.stoneDark);
       } else if (kind === 1) {
-        b.box(0, 0.75, 0, 0.24, 1.5, 0.2, stone, { bevel: 0.04, shadeBottom: 0.72 });
-        b.box(0, 1.08, 0, 0.84, 0.22, 0.2, stone, { bevel: 0.04 });
+        b.box(0, 0.75, 0, 0.24, 1.5, 0.2, stone, { bevel: bv(0.04), shadeBottom: 0.72 });
+        b.box(0, 1.08, 0, 0.84, 0.22, 0.2, stone, { bevel: bv(0.04) });
       } else {
-        b.box(0, 0.6, 0, 0.78, 1.2, 0.22, stone, { bevel: 0.05, shadeBottom: 0.72 });
+        b.box(0, 0.6, 0, 0.78, 1.2, 0.22, stone, { bevel: bv(0.05), shadeBottom: 0.72 });
         b.geo(prismGeometry(0.78, 0.36, 0.22), trs(0, 1.2, 0), stone);
         b.box(0, 0.8, 0.12, 0.42, 0.06, 0.02, N.stoneDark);
         b.box(0, 0.66, 0.12, 0.32, 0.06, 0.02, N.stoneDark);
@@ -214,7 +219,7 @@ export function deadTree(d: Dress, x: number, y: number, z: number, s = 1, colli
       const en = [st[0] + Math.cos(a) * Math.cos(e) * len, st[1] + Math.sin(e) * len, st[2] + Math.sin(a) * Math.cos(e) * len];
       stick(d, st, en, 0.15, 0.06, N.bark, 5);
       for (const side of [-1, 1]) {
-        if (rand() < 0.3) continue;
+        if (rand() < (d.quality.tier === 'low' ? 0.6 : 0.3)) continue; // fewer twigs on phones
         const a2 = a + side * (0.5 + rand() * 0.5), e2 = e + 0.2 + rand() * 0.4, l2 = 0.55 + rand() * 0.45;
         stick(d, en, [en[0] + Math.cos(a2) * Math.cos(e2) * l2, en[1] + Math.sin(e2) * l2, en[2] + Math.sin(a2) * Math.cos(e2) * l2], 0.06, 0.02, N.barkLight, 4);
       }
@@ -241,7 +246,7 @@ export function ironFence(d: Dress, pts: readonly (readonly [number, number])[],
       // rails
       b.box(0, h * 0.18, 0, len, 0.06, 0.05, N.iron);
       b.box(0, h * 0.82, 0, len, 0.06, 0.05, N.iron);
-      const n = Math.max(2, Math.floor(len / 0.26));
+      const n = Math.max(2, Math.floor(len / (d.quality.tier === 'low' ? 0.34 : 0.26)));
       for (let k = 1; k < n; k++) {
         if (rand() < 0.06) continue; // a missing bar here and there
         const t = -len / 2 + (k / n) * len, bend = (rand() - 0.5) * 0.12, hh = h * (0.92 + rand() * 0.1);
@@ -308,7 +313,7 @@ export function hangingLantern(d: Dress, x: number, y: number, z: number, s = 1,
 export function cart(d: Dress, x: number, y: number, z: number, yaw: number, load: 'hay' | 'pumpkins' | 'empty' = 'hay'): void {
   const { b, col, rand } = d;
   b.with(trs(x, y, z, yaw, 1, 0, 0.04), () => {
-    b.box(0, 0.85, 0, 1.6, 0.12, 2.4, C.wood, { bevel: 0.03 });
+    b.box(0, 0.85, 0, 1.6, 0.12, 2.4, C.wood, { bevel: bv(0.03) });
     for (const s of [-1, 1]) {
       b.box(s * 0.78, 1.15, 0, 0.08, 0.5, 2.4, C.woodLight);
       b.drum(s * 0.9, 0.55, -0.2, 0.55, 0.12, C.woodDark, { sides: 10, yaw: Math.PI / 2 });
@@ -328,8 +333,8 @@ export function anvil(d: Dress, x: number, y: number, z: number, yaw: number): v
   const { b } = d;
   b.with(trs(x, y, z, yaw), () => {
     b.cyl(0, 0, 0, 0.42, 0.36, 0.6, C.woodDark, { sides: 9, shadeBottom: 0.75 });
-    b.box(0, 0.72, 0, 0.32, 0.24, 0.5, N.iron, { bevel: 0.03 });
-    b.box(0, 0.92, 0, 0.42, 0.18, 0.78, N.stoneDark, { bevel: 0.04 });
+    b.box(0, 0.72, 0, 0.32, 0.24, 0.5, N.iron, { bevel: bv(0.03) });
+    b.box(0, 0.92, 0, 0.42, 0.18, 0.78, N.stoneDark, { bevel: bv(0.04) });
     b.cyl(0, 0.87, 0.48, 0.09, 0.0, 0.32, N.stoneDark, { sides: 6, pitch: Math.PI / 2 });
     // a hammer left on it
     b.box(0.08, 1.05, -0.12, 0.08, 0.08, 0.5, C.wood, { yaw: 0.6 });
@@ -342,17 +347,17 @@ export function anvil(d: Dress, x: number, y: number, z: number, yaw: number): v
 export function forge(d: Dress, x: number, y: number, z: number, yaw: number): void {
   const { b } = d;
   b.with(trs(x, y, z, yaw), () => {
-    b.box(0, 0.5, 0, 1.8, 1.0, 1.3, N.stoneDark, { bevel: 0.08, shadeBottom: 0.7 });
+    b.box(0, 0.5, 0, 1.8, 1.0, 1.3, N.stoneDark, { bevel: bv(0.08), shadeBottom: 0.7 });
     b.box(0, 1.03, 0.05, 1.5, 0.08, 1.0, 0x5a3c34);
     // embers: always a little alight, brightest at night
     for (const [cx, cz, r, c] of [[0, 0.05, 0.42, 0xff7a1c], [-0.35, 0.2, 0.28, 0xffb224], [0.32, -0.1, 0.3, 0xff5e1a], [0.1, 0.32, 0.22, 0xffd84a]] as const)
       b.blob(cx, 1.08, cz, r, c, { detail: 0, flat: true, scale: [1, 0.35, 1], glow: 1.3, glowAt: -1 });
-    b.box(0, 2.0, -0.3, 1.9, 0.18, 0.9, N.stone, { bevel: 0.05 });
+    b.box(0, 2.0, -0.3, 1.9, 0.18, 0.9, N.stone, { bevel: bv(0.05) });
     b.cyl(0, 2.08, -0.3, 0.75, 0.32, 0.9, N.stone, { sides: 4, yaw: Math.PI / 4, flat: true });
-    b.box(0, 3.3, -0.3, 0.5, 1.5, 0.5, N.stoneDark, { bevel: 0.05 });
+    b.box(0, 3.3, -0.3, 0.5, 1.5, 0.5, N.stoneDark, { bevel: bv(0.05) });
     for (const s of [-0.8, 0.8]) b.box(s, 1.5, -0.45, 0.2, 1.0, 0.2, N.stoneDark);
     // bellows
-    b.box(1.15, 0.75, 0.2, 0.5, 0.18, 0.8, 0x8a5a3a, { bevel: 0.06, pitch: 0.1 });
+    b.box(1.15, 0.75, 0.2, 0.5, 0.18, 0.8, 0x8a5a3a, { bevel: bv(0.06), pitch: 0.1 });
   });
   const c = Math.cos(yaw), s = Math.sin(yaw);
   d.glows.light(x, y + 1.35, z, 2.4, -0.2, 3.6, y);
@@ -370,7 +375,7 @@ export function scarecrow(d: Dress, x: number, y: number, z: number, yaw: number
     b.box(0, 1.65, 0, 1.9, 0.1, 0.1, C.woodDark);
     // coat and trousers
     b.cyl(0, 0.95, 0, 0.32, 0.4, 0.8, N.cloth, { sides: 7, flat: true });
-    b.box(0, 1.65, 0, 1.3, 0.3, 0.34, N.cloth, { bevel: 0.08 });
+    b.box(0, 1.65, 0, 1.3, 0.3, 0.34, N.cloth, { bevel: bv(0.08) });
     b.box(0.18, 1.2, 0.2, 0.18, 0.18, 0.04, C.yellow);
     b.box(-0.15, 1.45, 0.2, 0.14, 0.14, 0.04, C.red);
     for (const s of [-1, 1]) {
@@ -394,15 +399,13 @@ export function scarecrow(d: Dress, x: number, y: number, z: number, yaw: number
 export function shed(d: Dress, x: number, y: number, z: number, yaw: number, roof: number = C.red): void {
   const { b, col } = d;
   b.with(trs(x, y, z, yaw, 1, 0, 0.03), () => {
-    b.box(0, 1.1, 0, 2.6, 2.2, 2.2, C.woodLight, { bevel: 0.04, shadeBottom: 0.7 });
+    b.box(0, 1.1, 0, 2.6, 2.2, 2.2, C.woodLight, { bevel: bv(0.04), shadeBottom: 0.7 });
     for (const s of [-1.25, -0.4, 0.4, 1.25]) b.box(s, 1.1, 1.11, 0.08, 2.2, 0.04, C.wood);
-    b.box(0.35, 0.9, 1.13, 0.9, 1.7, 0.06, C.woodDark, { bevel: 0.02 });
+    b.box(0.35, 0.9, 1.13, 0.9, 1.7, 0.06, C.woodDark, { bevel: bv(0.02) });
     b.box(-0.85, 1.45, 1.13, 0.5, 0.45, 0.05, C.glass, { glow: 1.0, glowAt: 0.4 });
     b.geo(prismGeometry(3.1, 1.0, 2.8), trs(0, 2.2, 0, Math.PI / 2), roof, { shadeBottom: 0.75 });
     b.box(0.95, 0.05, 1.5, 0.4, 0.1, 0.3, C.stoneDark);
   });
-  const p = b.point(x, y, z);
-  void p;
   col.boxAt(x, y + 1.2, z, 2.7, 2.4, 2.3, yaw, 'shed');
 }
 

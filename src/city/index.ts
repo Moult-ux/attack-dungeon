@@ -11,6 +11,7 @@ import { addAirships } from './airship';
 import type { Animated, Dress } from './context';
 import { Glows, Smoke } from './fx';
 import { dressCitadel, dressGarden, dressMage, dressMarket, dressMill, dressWatch } from './islands';
+import { setNightTier } from './night';
 import { buildWatchtower, dressBridges, dressChapelle, dressCimetiere, dressHameau, dressPotager } from './zombies';
 import { KIT_SCALE, loadKit } from './kit';
 import { createCityMaterial, createClothMaterial, createGlowMaterial, createSmokeMaterial, createUniforms, createWaterFallMaterial, createWaterSurfaceMaterial } from './materials';
@@ -55,6 +56,7 @@ async function init(ctx: GameContext): Promise<void> {
 
   // « La Nuit des Zombies » has its own dressers (the Cité's are never called there: no shop, no belfry, no airships).
   const night = ctx.world === 'zombies';
+  if (night) setNightTier(ctx.quality.tier === 'low');
   const dressers: Record<string, ((d: Dress, i: Dress['level']['islands'][number], w: WaterBuilder) => void) | undefined> = night ? {
     hameau: (d, i) => { dressHameau(d, i); buildWatchtower(d); dressBridges(d); },
     cimetiere: dressCimetiere, potager: dressPotager, chapelle: dressChapelle,
