@@ -9,6 +9,7 @@ import { createBridges } from './bridges';
 import { createVegetation, type Vegetation } from './vegetation';
 import { createWater } from './water';
 import { createDistant } from './distant';
+import { createMist } from './mist';
 import { createLife } from './life';
 
 let atmo: Atmosphere;
@@ -63,6 +64,7 @@ export const worldModule: GameModule = {
     createWater(ctx, atmo, layout);
     createDistant(ctx, atmo);
     createLife(ctx, atmo);
+    createMist(ctx, atmo);
   },
   start(ctx) {
     casters = collectCasters(ctx);

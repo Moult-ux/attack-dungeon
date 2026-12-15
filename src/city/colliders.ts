@@ -69,7 +69,15 @@ export function clearZones(level: LevelData): ClearZone[] {
   for (const i of level.islands) z.push({ x: i.respawn[0], z: i.respawn[2], r: 3, label: `respawn ${i.id}` });
   z.push({ x: level.spawn.position[0], z: level.spawn.position[2], r: 3, label: 'spawn' });
   // the golden rug in front of « Chez Chouette » (the shop's own dais is registered without the check)
-  z.push({ x: level.shop.rug.position[0], z: level.shop.rug.position[2], r: 1.3, label: 'shop rug' });
+  if (!level.zombies) z.push({ x: level.shop.rug.position[0], z: level.shop.rug.position[2], r: 1.3, label: 'shop rug' });
+  // « La Nuit des Zombies »: weapon caches, potions and zombie spawn points keep 1.5 m of free ground around them
+  // (the crossbow cache stands on the watchtower platform, whose own colliders are registered without the check)
+  const zl = level.zombies;
+  if (zl) {
+    for (const c of zl.caches) z.push({ x: c.position[0], z: c.position[2], r: 1.5, label: `cache ${c.id}` });
+    for (const p of zl.potions) z.push({ x: p.position[0], z: p.position[2], r: 1.5, label: `potion ${p.id}` });
+    for (const s of zl.spawns) z.push({ x: s.position[0], z: s.position[2], r: 1.5, label: `spawn ${s.id}` });
+  }
   for (const b of level.bridges) { z.push({ x: b.from[0], z: b.from[2], r: 4, label: `bridge ${b.id} from` }); z.push({ x: b.to[0], z: b.to[2], r: 4, label: `bridge ${b.id} to` }); }
   return z;
 }

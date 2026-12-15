@@ -11,6 +11,7 @@ import { addAirships } from './airship';
 import type { Animated, Dress } from './context';
 import { Glows, Smoke } from './fx';
 import { dressCitadel, dressGarden, dressMage, dressMarket, dressMill, dressWatch } from './islands';
+import { buildWatchtower, dressBridges, dressChapelle, dressCimetiere, dressHameau, dressPotager } from './zombies';
 import { KIT_SCALE, loadKit } from './kit';
 import { createCityMaterial, createClothMaterial, createGlowMaterial, createSmokeMaterial, createUniforms, createWaterFallMaterial, createWaterSurfaceMaterial } from './materials';
 import { WaterBuilder } from './water';
@@ -52,7 +53,12 @@ async function init(ctx: GameContext): Promise<void> {
   const lamps: THREE.Vector3[] = [];
   const rand = rng(20261213);
 
-  const dressers: Record<string, ((d: Dress, i: Dress['level']['islands'][number], w: WaterBuilder) => void) | undefined> = {
+  // « La Nuit des Zombies » has its own dressers (the Cité's are never called there: no shop, no belfry, no airships).
+  const night = ctx.world === 'zombies';
+  const dressers: Record<string, ((d: Dress, i: Dress['level']['islands'][number], w: WaterBuilder) => void) | undefined> = night ? {
+    hameau: (d, i) => { dressHameau(d, i); buildWatchtower(d); dressBridges(d); },
+    cimetiere: dressCimetiere, potager: dressPotager, chapelle: dressChapelle,
+  } : {
     citadel: dressCitadel, market: dressMarket, mill: dressMill, garden: dressGarden, mage: dressMage, watch: dressWatch,
   };
 
@@ -75,7 +81,7 @@ async function init(ctx: GameContext): Promise<void> {
     if (cloth) { cloth.name = `city-cloth-${island.id}`; root.add(cloth); }
   }
 
-  if (!skip.has('airship')) addAirships(dress());
+  if (!night && !skip.has('airship')) addAirships(dress());
 
   if (!skip.has('water')) for (const m of water.build(createWaterSurfaceMaterial(uniforms), createWaterFallMaterial(uniforms))) root.add(m);
   const glowMesh = skip.has('glow') ? null : glows.build(createGlowMaterial(uniforms), 'city-glows');

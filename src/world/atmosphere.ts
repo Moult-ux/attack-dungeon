@@ -53,9 +53,40 @@ const KEYS: Key[] = [
   },
 ];
 
+/**
+ * « La Nuit des Zombies » (docs/design/zombies.md): the same rule "1 = everything that glows glows the most", read as
+ * 1 = deep night (big moon, stars, blue-violet sky and fog), 0.5 = the sky starts to pale (violet → pink horizon),
+ * 0 = a soft pink-gold sunrise. The one shadow light is the moon (direction `level.zombies.moon`) down to 0.5, then
+ * it swings toward the rising sun (`elev` / `azim` of the t = 0 key; ignored on the other keys). `discI` is the sun
+ * disc only: the moon is drawn by the sky from `moon` (see sky.ts).
+ */
+const NIGHT_KEYS: Key[] = [
+  {
+    t: 0, zenith: 0x4f8ddc, mid: 0x9db6ea, horizon: 0xffcfa6, glow: 0xffb07a, glowAmt: 1.05,
+    sun: 0xffcf9c, sunI: 2.9, elev: 9, azim: 262,
+    hemiSky: 0xb9c4f2, hemiGround: 0xd9b4ae, hemiI: 1.5,
+    cloudLit: 0xffe2cc, cloudShade: 0xc6a2c8, cloudDeep: 0x9c88c2, haze: 0xffd4be,
+    stars: 0, discSize: 1.6, discI: 10, fogDensity: 1.0,
+  },
+  {
+    t: 0.5, zenith: 0x27317f, mid: 0x5f58aa, horizon: 0xf09bb6, glow: 0xff9cb2, glowAmt: 0.85,
+    sun: 0xc6bcff, sunI: 2.3, elev: 0, azim: 0,
+    hemiSky: 0x8f93e2, hemiGround: 0x8a719c, hemiI: 1.5,
+    cloudLit: 0xd6b2d8, cloudShade: 0x7563aa, cloudDeep: 0x4f4890, haze: 0xc690ba,
+    stars: 0.45, discSize: 1.6, discI: 0, fogDensity: 1.15,
+  },
+  {
+    t: 1, zenith: 0x0b1040, mid: 0x1f2570, horizon: 0x4a3f9a, glow: 0x8fa4ff, glowAmt: 0.6,
+    sun: 0xaabdff, sunI: 2.5, elev: 0, azim: 0,
+    hemiSky: 0x6e7ed6, hemiGround: 0x48447e, hemiI: 1.45,
+    cloudLit: 0x7584cf, cloudShade: 0x343b86, cloudDeep: 0x1d2262, haze: 0x37398a,
+    stars: 1, discSize: 1.6, discI: 0, fogDensity: 1.2,
+  },
+];
+
 const COLOR_FIELDS = ['zenith', 'mid', 'horizon', 'glow', 'sun', 'hemiSky', 'hemiGround', 'cloudLit', 'cloudShade', 'cloudDeep', 'haze'] as const;
 type ColorField = (typeof COLOR_FIELDS)[number];
-const keyColors = KEYS.map((k) => Object.fromEntries(COLOR_FIELDS.map((f) => [f, new THREE.Color(k[f])])) as Record<ColorField, THREE.Color>);
+const toColors = (keys: Key[]) => keys.map((k) => Object.fromEntries(COLOR_FIELDS.map((f) => [f, new THREE.Color(k[f])])) as Record<ColorField, THREE.Color>);
 
 export interface Atmosphere {
   u: {
@@ -66,7 +97,13 @@ export interface Atmosphere {
     wind: Node; windStrength: Node; cloudY: Node; playerPos: Node;
     /** ambient (sky fill) colour × intensity, for the unlit-style materials that shade themselves */
     ambient: Node;
+    /** Zombie world only (zero / unused in the Cité): direction toward the moon and how visible it is (1 = full night). */
+    moonDir: Node; moon: Node;
+    /** Zombie world only: direction of the sun disc (the sunrise point; the light itself swings there from the moon). */
+    discDir: Node;
   };
+  /** The world drawn by this page has a night (« La Nuit des Zombies »). */
+  night: boolean;
   /** Sky colour for a world-space unit direction (no sun disc, no stars). */
   skyColor: (dir: Node) => Node;
   /** Mix `color` toward the sky along the view ray: the same aerial perspective as the scene fog. */
@@ -89,7 +126,19 @@ export function createAtmosphere(ctx: GameContext): Atmosphere {
     wind: uniform(new THREE.Vector2(1, 0)), windStrength: uniform(0.5), cloudY: uniform(ctx.level.cloudY),
     playerPos: uniform(new THREE.Vector3()),
     ambient: uniform(new THREE.Color()),
+    moonDir: uniform(new THREE.Vector3(0, 1, 0)), moon: uniform(0), discDir: uniform(new THREE.Vector3(0, 1, 0)),
   };
+  const night = ctx.world === 'zombies';
+  const KEYS_USED = night ? NIGHT_KEYS : KEYS;
+  const keyColors = toColors(KEYS_USED);
+  const moonDir = new THREE.Vector3(...(ctx.level.zombies?.moon ?? [0, 1, 0])).normalize();
+  const riseDir = new THREE.Vector3();
+  if (night) {
+    const k0 = NIGHT_KEYS[0], e = THREE.MathUtils.degToRad(k0.elev), a = THREE.MathUtils.degToRad(k0.azim);
+    riseDir.set(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)).normalize();
+    u.moonDir.value.copy(moonDir);
+    u.discDir.value.copy(riseDir);
+  }
 
   // ---- analytic sky -------------------------------------------------------------------------------------
   const skyColor = Fn(([dir]: [Node]) => {
@@ -171,6 +220,7 @@ export function createAtmosphere(ctx: GameContext): Atmosphere {
   let windPhase = 0;
 
   const lerpKey = (t: number) => {
+    const KEYS = KEYS_USED;
     let i = 0;
     while (i < KEYS.length - 2 && t > KEYS[i + 1].t) i++;
     const a = KEYS[i], b = KEYS[i + 1];
@@ -186,15 +236,22 @@ export function createAtmosphere(ctx: GameContext): Atmosphere {
     setColor(u.cloudLit.value, 'cloudLit', i, f); setColor(u.cloudShade.value, 'cloudShade', i, f); setColor(u.cloudDeep.value, 'cloudDeep', i, f);
     setColor(u.sunColor.value, 'sun', i, f);
     u.glowAmt.value = lerp(a.glowAmt, b.glowAmt, f);
-    u.stars.value = lerp(a.stars, b.stars, f) * THREE.MathUtils.smoothstep(t, 0.72, 1);
+    u.stars.value = lerp(a.stars, b.stars, f) * (night ? 1 : THREE.MathUtils.smoothstep(t, 0.72, 1));
     u.discSize.value = lerp(a.discSize, b.discSize, f);
     u.discI.value = lerp(a.discI, b.discI, f);
     u.fogDensity.value = lerp(a.fogDensity, b.fogDensity, f);
     u.dusk.value = THREE.MathUtils.smoothstep(t, 0.55, 1);
     const sunI = lerp(a.sunI, b.sunI, f);
     u.sunStrength.value = sunI / 3;
-    const elev = THREE.MathUtils.degToRad(lerp(a.elev, b.elev, f)), az = THREE.MathUtils.degToRad(lerp(a.azim, b.azim, f));
-    sunDir.set(Math.cos(az) * Math.cos(elev), Math.sin(elev), Math.sin(az) * Math.cos(elev)).normalize();
+    if (night) {
+      // moonlight all night; from t = 0.5 down to sunrise the light swings over to the rising sun
+      const k = THREE.MathUtils.smoothstep(t, 0, 0.5);
+      sunDir.copy(riseDir).lerp(moonDir, k).normalize();
+      u.moon.value = THREE.MathUtils.smoothstep(t, 0.12, 0.62);
+    } else {
+      const elev = THREE.MathUtils.degToRad(lerp(a.elev, b.elev, f)), az = THREE.MathUtils.degToRad(lerp(a.azim, b.azim, f));
+      sunDir.set(Math.cos(az) * Math.cos(elev), Math.sin(elev), Math.sin(az) * Math.cos(elev)).normalize();
+    }
     u.sunDir.value.copy(sunDir);
     ctx.env.sunDirection.copy(sunDir);
     sun.color.copy(u.sunColor.value); sun.intensity = sunI;
@@ -238,5 +295,5 @@ export function createAtmosphere(ctx: GameContext): Atmosphere {
     sun.updateMatrixWorld();
   }
 
-  return { u, skyColor: skyColor as unknown as (dir: Node) => Node, applyHaze, sun, hemi, update };
+  return { u, night, skyColor: skyColor as unknown as (dir: Node) => Node, applyHaze, sun, hemi, update };
 }

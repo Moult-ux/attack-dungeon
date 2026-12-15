@@ -68,6 +68,11 @@ const FLOWER_TINTS: Record<string, number[]> = {
   mage: [0xb59bff, 0x7fe9ff, 0xffffff],
   watch: [0xffffff, 0xffe27a],
   rock: [0xffffff],
+  // « La Nuit des Zombies »: pale moonflowers, mint and lilac, a few orange ones by the pumpkins
+  hameau: [0xffffff, 0xc59bff, 0xffd84a],
+  cimetiere: [0xb8fff0, 0xc59bff, 0xffffff],
+  potager: [0xffa64a, 0xffffff, 0xffd84a],
+  chapelle: [0xc59bff, 0x8fb4ff, 0xffffff],
 };
 
 export function createVegetation(ctx: GameContext, atmo: Atmosphere, layout: WorldLayout): Vegetation {

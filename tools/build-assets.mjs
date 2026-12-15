@@ -47,6 +47,9 @@ const MODELS = [
   B('tower_B', { name: 'tower_base', split: [[/top/, 'tower_top']] }),
   B('windmill', { split: [[/top_fan/, 'windmill_fan']] }),
   N('building_grain'), N('fence_stone_straight'), N('fence_wood_straight'),
+  // « La Nuit des Zombies »: ruins, old walls and gates for the haunted hamlet
+  N('building_destroyed'), N('wall_straight'), N('wall_corner_A_outside'), N('fence_wood_straight_gate'),
+  P('bucket_empty'), P('crate_long_empty'), D('tree_single_B_cut'), D('rock_single_A'), D('rock_single_D'),
   P('barrel'), P('bucket_water'), P('crate_A_big'), P('crate_A_small'), P('crate_B_big'), P('crate_B_small'),
   P('crate_long_A'), P('crate_long_B'), P('crate_long_C'), P('crate_open'), P('ladder', { ground: false }), P('pallet'),
   P('resource_lumber'), P('resource_stone'), P('sack'), P('target'), P('tent'), P('weaponrack'), P('wheelbarrow'),

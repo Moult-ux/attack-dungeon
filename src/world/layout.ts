@@ -171,6 +171,38 @@ export function createLayout(level: LevelData): WorldLayout {
 
     const patchNoise = makeAngularNoise(rng, [2, 3, 5, 8], 0.8);
     const isCitadel = def.theme === 'citadel';
+    // « La Nuit des Zombies »: the hamlet's cobbled square and its lane to the watchtower, the soft earth of the graves,
+    // the furrows of the pumpkin patch, the flagstones of the ruined chapel
+    const zl = level.zombies;
+    const night = !!zl && (def.theme === 'hameau' || def.theme === 'cimetiere' || def.theme === 'potager' || def.theme === 'chapelle');
+    const nightMasks = (x: number, z: number, r: number, a: number, cobble: number, dirt: number) => {
+      if (def.theme === 'hameau') {
+        const pr = 8.6 + 0.9 * patchNoise(a);
+        cobble = smooth(pr + 0.8, pr - 0.8, r);
+        const t = level.tower;
+        const towerLane = distToSegment(x, z, def.x, def.z, t.base[0], t.base[2]);
+        cobble = Math.max(cobble, smooth(1.9, 1.0, towerLane) * smooth(t.radius + 0.4, t.radius + 1.4, Math.hypot(x - t.base[0], z - t.base[2])));
+        dirt *= smooth(pr - 0.6, pr + 0.8, r); // the square is paved, not trodden
+      } else if (def.theme === 'cimetiere' && zl) {
+        // a soft-earth patch at every grave a zombie rises from, and the path from the gate to the crypt
+        for (const sp of zl.spawns) if (sp.island === def.id) dirt = Math.max(dirt, smooth(1.35, 0.7, Math.hypot(x - sp.position[0], z - sp.position[2])));
+        const crypt = zl.caches.find((c) => c.island === def.id);
+        if (crypt) dirt = Math.max(dirt, 0.8 * smooth(1.6, 0.6, distToSegment(x, z, def.x, def.z, crypt.position[0], crypt.position[2])));
+      } else if (def.theme === 'potager') {
+        for (const deg of [110, 130, 150, 350, 10]) {
+          const ux = Math.cos((deg * Math.PI) / 180), uz = Math.sin((deg * Math.PI) / 180);
+          const along = (x - def.x) * ux + (z - def.z) * uz, lat = Math.abs(-(x - def.x) * uz + (z - def.z) * ux);
+          if (along > 2.6 && along < 10.4) dirt = Math.max(dirt, 0.95 * smooth(1.0, 0.45, lat) * smooth(2.6, 3.4, along) * smooth(10.4, 9.6, along));
+        }
+      } else if (def.theme === 'chapelle' && zl) {
+        const c = zl.caches.find((k) => k.island === def.id);
+        const cx = c ? c.position[0] : def.x;
+        const inX = smooth(2.9, 2.3, Math.abs(x - cx)), inZ = smooth(-5.9, -5.0, z - def.z) * smooth(8.2, 7.4, z - def.z);
+        cobble = Math.max(cobble, inX * inZ * (0.75 + 0.25 * patchNoise(a * 3)));
+        dirt = Math.max(dirt, 0.6 * smooth(2.2, 0.8, distToSegment(x, z, cx, def.z - 5.5, def.x + 6.5, def.z - 2)));
+      }
+      return { cobble, dirt };
+    };
     const masks = (x: number, z: number) => {
       const lx = x - def.x, lz = z - def.z, r = Math.hypot(lx, lz), a = Math.atan2(lz, lx);
       const R = rim(a);
@@ -193,6 +225,7 @@ export function createLayout(level: LevelData): WorldLayout {
           dirt = Math.max(dirt, smooth(2.1, 0.7, d));
         }
       }
+      if (night) ({ cobble, dirt } = nightMasks(x, z, r, a, cobble, dirt));
       if (pool) {
         const dp = Math.hypot(x - pool.x, z - pool.z);
         wet = smooth(pool.r + 0.9, pool.r - 0.2, dp);
