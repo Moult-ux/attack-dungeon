@@ -76,7 +76,7 @@ export function createEconomy({ events, level, save, game }: EconomyDeps): Econo
   function addCoins(amount: number, reason: CoinReason, position?: THREE.Vector3): void {
     amount = Math.round(amount);
     if (!Number.isFinite(amount) || amount === 0) return;
-    if (amount > 0) { earned += amount; runCoins += amount; } else spent = Math.min(earned, spent - amount);
+    if (amount > 0) { earned += amount; if (reason !== 'debug') runCoins += amount; } else spent = Math.min(earned, spent - amount);
     persist(reason === 'purchase');
     events.emit('coins:changed', { coins: earned - spent, delta: amount, reason, position });
   }

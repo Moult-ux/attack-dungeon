@@ -513,7 +513,9 @@ export default async ({ page, shot, ev, sleep, frames, log, context }) => {
     await tap('.cp-pause-btn'); await frames(3);
     const has = await ev(`(() => { const b = [...document.querySelectorAll('.cp-pause button')].find((b) => /recommencer/i.test(b.innerText)); if (b) b.dataset.t = 'restart'; return !!b; })()`);
     check('pause menu « Recommencer »', has);
-    await tap('.cp-pause button[data-t="restart"]'); await frames(2);
+    // the second tap must come within 3 s of the first: no frame waits in between (slow software GPU)
+    await tap('.cp-pause button[data-t="restart"]');
+    await page.waitForFunction(() => /vraiment/i.test(document.querySelector('.cp-pause button[data-t="restart"]')?.innerText ?? ''), null, { timeout: 2000 }).catch(() => null);
     await Promise.all([page.waitForEvent('load', { timeout: 120_000 }).catch(() => null), tap('.cp-pause button[data-t="restart"]')]);
     await restart();
     const r = await W();
