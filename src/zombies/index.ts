@@ -29,12 +29,15 @@
  *   give(weapon | 'all')  owns a weapon (as if its rack was found, without going there) and takes it in hand
  *   setWave(n)            jumps to the calm before wave n (1…5)
  *   skipCalm()            the next wave starts now
+ *   finishWave()          the current wave is over at once: everyone on the map pops, nobody else comes
  *   hurt(n = 1) / heal(n = 1)
- *   freeze(on = true)     zombies stop moving (screenshots); spawning pauses too
+ *   freeze(on = true)     walkers stand still, arms out, harmless (screenshots); spawning pauses too;
+ *                         knock-backs, spawn and defeat animations still play
  *   noSpawn(on = true)    the waves send nobody (tests that place their own zombies)
  *   invincible(on = true) the hero cannot be hurt by zombies
  *   attack()              one attack with the weapon in hand (same path as the attack button)
  *   events                every zombie-world event seen so far: [time, type, short detail]
+ *   engine / ctx          the horde simulation and the game context (tests)
  */
 import * as THREE from 'three/webgpu';
 import type { GameContext, GameModule, WeaponKey, ZombieGameState, ZombieKind } from '../core/types';
@@ -513,6 +516,7 @@ function installDebug(ctx: GameContext): void {
       return S.wave + 1;
     },
     skipCalm() { if (S.stage === 'calme') S.countdown = 0; },
+    finishWave() { S.queue = []; horde.defeatAll(); return S.wave; },
     hurt(n = 1) { hurt(ctx, n, null); return S.hearts; },
     heal(n = 1) { heal(ctx, n); return S.hearts; },
     freeze(on = true) { horde.frozen = on; },
