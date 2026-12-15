@@ -349,8 +349,7 @@ export default async ({ page, shot, ev, sleep, frames, log, context }) => {
       await ev(`__game.teleport(58, 52.05, -18, 1.9)`); await frames(8);
       await ev(`__jumps.length = 0; window.__maxY = -1e9; window.__y0 = __game.ctx.player.position.y; window.__track = setInterval(() => { __maxY = Math.max(__maxY, __game.ctx.player.position.y); }, 5)`);
       await key('Space', true); await frames(3); await key('Space', false);
-      await waitNow(`__game.ctx.player.velocity.y > 2`, 8000);
-      await waitNow(`!__game.ctx.player.grounded && __game.ctx.player.velocity.y < 1.5`, 15000);
+      await waitFor(`!__game.ctx.player.grounded && __game.ctx.player.velocity.y < 1.5`, 60, 1);
       await key('Space', true); await frames(3); await key('Space', false);
       await frames(4); await snap('20-double-jump');
       await waitFor(`__game.ctx.player.grounded`, 120, 2);
