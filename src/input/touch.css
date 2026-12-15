@@ -2,7 +2,7 @@
 .cp-touch { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s ease; }
 .cp-touch.show { opacity: 1; }
 /* hidden (title, menus, keyboard in use): the invisible button must not swallow clicks meant for the canvas */
-.cp-touch:not(.show) .cp-jump { pointer-events: none; }
+.cp-touch:not(.show) .cp-jump, .cp-touch:not(.show) .cp-attack { pointer-events: none; }
 
 /* ---- floating joystick: a zero-size anchor moved with a transform ---- */
 .cp-joy { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
@@ -75,3 +75,36 @@
   .cp-joy.rest { left: calc(env(safe-area-inset-left, 0px) + 7em); bottom: calc(env(safe-area-inset-bottom, 0px) + 8.6em); }
 }
 canvas.cp-dragging { cursor: grabbing; }
+
+/* ---- « attaque » button (zombie world only): left of the jump button, coral red, weapon icon + readiness ring ---- */
+.cp-attack {
+  --ready: 1;
+  position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent;
+  right: calc(env(safe-area-inset-right, 0px) + 10.3em); bottom: calc(env(safe-area-inset-bottom, 0px) + 1.5em);
+  width: 6.4em; height: 6.4em; margin: 0; padding: 0; border-radius: 50%; box-sizing: border-box;
+  font: inherit; color: #fff; cursor: pointer; outline: none; -webkit-appearance: none; appearance: none;
+  border: .22em solid var(--ink, #1b1946);
+  background: radial-gradient(circle at 36% 26%, #ffe0d0 0%, #ff8a66 42%, #e8414a 100%);
+  box-shadow: 0 .42em 0 #a3202c, 0 .42em 0 .22em var(--ink, #1b1946), 0 .9em 1.2em rgba(20,20,80,.35), inset 0 .28em 0 rgba(255,255,255,.6), inset 0 -.5em .6em rgba(170,20,40,.35);
+  transition: transform .09s ease, box-shadow .09s ease, filter .2s ease;
+}
+.cp-attack.down { transform: translateY(.3em) scale(.95); box-shadow: 0 .12em 0 #a3202c, 0 .12em 0 .22em var(--ink, #1b1946), 0 .3em .6em rgba(20,20,80,.35), inset 0 .28em 0 rgba(255,255,255,.6), inset 0 -.5em .6em rgba(170,20,40,.35); }
+.cp-attack:not(.ready) { filter: saturate(.75) brightness(.92); }
+/* readiness: a ring around the button that fills clockwise (conic gradient cut into a ring by a radial mask) */
+.cp-attack-ready {
+  position: absolute; inset: -.62em; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 0deg, #fff4a8 0turn, #ffd640 calc(var(--ready) * 1turn), rgba(20,16,60,.45) calc(var(--ready) * 1turn));
+  -webkit-mask-image: radial-gradient(circle, transparent 0 calc(50% - .42em), #000 calc(50% - .4em) calc(50% - .04em), transparent 50%);
+  mask-image: radial-gradient(circle, transparent 0 calc(50% - .42em), #000 calc(50% - .4em) calc(50% - .04em), transparent 50%);
+}
+.cp-attack.ready .cp-attack-ready { background: rgba(255,255,255,.0); }
+.cp-attack.flash .cp-attack-ready { animation: cp-attack-flash .45s ease-out; }
+@keyframes cp-attack-flash { 0% { background: #fff8c0; transform: scale(1); } 100% { background: rgba(255,248,192,0); transform: scale(1.15); } }
+.cp-attack-ico { position: absolute; left: 50%; top: 42%; width: 3.5em; height: 3.5em; margin: -1.75em; pointer-events: none; transition: transform .2s cubic-bezier(.3,1.7,.5,1); }
+.cp-attack-ico .cp-zico { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 .14em 0 rgba(27,25,70,.45)); }
+.cp-attack.down .cp-attack-ico { transform: rotate(-14deg) scale(1.08); }
+.cp-attack-label { bottom: .52em; font-size: .86em; }
+@media (orientation: portrait) {
+  .cp-attack { right: calc(env(safe-area-inset-right, 0px) + 9.6em); bottom: calc(env(safe-area-inset-bottom, 0px) + 4.2em); width: 6em; height: 6em; }
+  .cp-attack-ico { width: 3.3em; height: 3.3em; margin: -1.65em; }
+}
