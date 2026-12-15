@@ -1,0 +1,269 @@
+/*
+ * « La Nuit des Zombies » — HUD, banners, weapon bar, end cards, world picker. Same language as ../ui.css (ink
+ * outlines, glass plates, gold accents); sizes in em of #ui. Only `.cp-monde-zombies` rules touch shared elements,
+ * so the Cité stays exactly as it was (the world picker and the pause row are the only things both worlds show).
+ */
+.cp-zico { display: inline-block; width: 1.4em; height: 1.4em; vertical-align: middle; overflow: visible; flex: none; }
+
+/* ------------------------------------------------------------------ world picker (title, both worlds) */
+.cp-worlds {
+  position: absolute; left: calc(var(--sl) + 1em); top: 50%; transform: translateY(-38%);
+  display: flex; flex-direction: column; align-items: center; animation: cp-rise .6s cubic-bezier(.2,1.4,.4,1) .8s both;
+}
+.cp-worlds-cards {
+  display: flex; flex-direction: column; gap: .5em; padding: .9em .55em .55em; border-radius: 1.3em;
+  background: linear-gradient(180deg, var(--g1), var(--g2)); border: .15em solid var(--ink);
+  box-shadow: inset 0 .12em 0 rgba(255,255,255,.3), 0 .22em 0 rgba(18,16,60,.35);
+}
+.cp-world {
+  position: relative; pointer-events: auto; cursor: pointer; margin: 0; font: inherit; color: inherit; text-align: left;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; -webkit-appearance: none; appearance: none;
+  display: flex; align-items: center; gap: .6em; width: 15.5em; padding: .35em .7em .35em .35em; box-sizing: border-box;
+  border-radius: 1.05em; border: .15em solid var(--ink);
+  background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.04));
+  box-shadow: inset 0 .12em 0 rgba(255,255,255,.25), 0 .2em 0 rgba(18,16,60,.5);
+  transition: transform .15s cubic-bezier(.2,1.6,.4,1), background .2s, box-shadow .2s, filter .2s;
+}
+.cp-world-pic {
+  position: relative; flex: none; width: 5.6em; height: 4.2em; border-radius: .75em; overflow: hidden; box-sizing: border-box;
+  border: .15em solid var(--ink); background: #3c4cb0; box-shadow: 0 .14em 0 rgba(18,16,60,.5);
+}
+.cp-world-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; -webkit-user-drag: none; transition: filter .2s; }
+.cp-world-text { display: flex; flex-direction: column; gap: .18em; min-width: 0; }
+.cp-world-name { font-size: .9em; font-weight: 900; line-height: 1.05; color: #fff; text-shadow: 0 .1em 0 rgba(10,8,50,.75); }
+.cp-world-line { font-size: .64em; font-weight: 700; line-height: 1.18; color: #dfe5ff; text-shadow: 0 .08em 0 rgba(10,8,50,.6); }
+.cp-world-badge {
+  position: absolute; right: -.5em; top: -.62em; padding: .1em .55em .14em; border-radius: .7em; white-space: nowrap;
+  font-size: .62em; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; border: .14em solid var(--ink);
+  color: #fff; background: linear-gradient(180deg, #9ee2ff, #3f9cf0); box-shadow: 0 .14em 0 rgba(18,16,60,.5); transform: rotate(3deg);
+}
+.cp-world.on { background: linear-gradient(180deg, #fff3a8 0%, #ffd94e 50%, #f7a222 100%); box-shadow: inset 0 .14em 0 rgba(255,255,255,.75), 0 .22em 0 var(--gold-lip), 0 .22em 0 .14em var(--ink); }
+.cp-world.on .cp-world-name { color: #5a2a00; text-shadow: 0 .06em 0 rgba(255,255,255,.6); }
+.cp-world.on .cp-world-line { color: #7a3d00; text-shadow: none; }
+.cp-world.on .cp-world-badge { color: #5a2a00; background: linear-gradient(180deg, #ffffff, #e4ecff); }
+.cp-world:not(.on) .cp-world-pic img { filter: saturate(.85) brightness(.92); }
+@media (hover: hover) { .cp-world:not(.on):hover { transform: translateY(-.14em) scale(1.02); filter: brightness(1.1); } .cp-world:not(.on):hover img { filter: none; } }
+.cp-world:active { transform: translateY(.1em) scale(.97); }
+.cp-world:focus-visible { outline: .18em solid #fff; outline-offset: .16em; }
+.cp-world.nudge { animation: cz-nudge .4s ease; }
+.cp-world.busy .cp-world-pic::after {
+  content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.75) 50%, rgba(255,255,255,0) 70%);
+  background-size: 250% 100%; animation: cp-sweep .9s linear infinite;
+}
+.cp-worlds.leaving .cp-world:not(.busy) { opacity: .5; }
+/* pause menu: « Changer de monde » with the other world's picture */
+.cp-row-world { flex-direction: column; align-items: stretch; gap: .45em; }
+.cp-row-world label { align-self: flex-start; }
+.cp-world-go { align-self: stretch; justify-content: flex-start; padding-left: .3em; font-size: .92em; text-transform: none; letter-spacing: .01em; }
+.cp-world-go .cp-world-mini { width: 2.3em; height: 2.3em; border-radius: .6em; }
+.cp-world-go .cp-world-go-text { flex: 1 1 auto; text-align: center; }
+
+/* ------------------------------------------------------------------ zombie world: hide the Cité-only pieces */
+.cp-monde-zombies .cp-crystals, .cp-monde-zombies .cp-timer { display: none; }
+.cp-monde-zombies .cp-toast { top: calc(var(--st) + 8.6em); }
+.cp-monde-zombies .cp-toast-main { font-size: 1.7em; }
+.cp-monde-zombies .cp-hint { bottom: calc(var(--sb) + 7.4em); }
+.cp-monde-zombies.cp-dev-touch .cp-hint { bottom: calc(var(--sb) + 1.2em); }
+.cz-banner-on .cp-toast { opacity: 0 !important; }
+/* title: the zombie logo's moon and bats */
+.cp-logo-moon { left: 79%; top: -6%; width: 14%; }
+.cp-logo-moon .cz-moon-ico { display: block; width: 100%; height: auto; filter: drop-shadow(0 0 .8em rgba(255,236,150,.85)); }
+.cp-logo-zombies .cp-logo-cloud path:first-child { fill: #8f7fd8; }
+.cp-logo-zombies .cp-logo-cloud path:last-child { fill: #e9e2ff; }
+.cp-monde-zombies .cp-ribbon { background: linear-gradient(180deg, #8a6ae0 0%, #5a3cb8 100%); text-shadow: 0 .09em 0 rgba(30,10,80,.75); }
+.cp-monde-zombies .cp-ribbon::before, .cp-monde-zombies .cp-ribbon::after { background: #3f2a8c; }
+.cp-monde-zombies .cp-title .cp-controls { gap: .45em; }
+.cp-monde-zombies .cp-title .cp-chip { font-size: .8em; padding-right: .75em; }
+.cp-chip-or { display: inline-flex; align-items: center; gap: .25em; }
+.cp-chip-or small { font-size: .72em; font-weight: 900; color: #dfe5ff; margin-right: .1em; }
+.cp-chip-or .cp-hint-ico .cp-ico { width: 1.6em; height: 1.6em; }
+.cp-hint-ico .cp-zico { width: 2em; height: 2em; }
+.cp-hint-keys { display: inline-flex; align-items: center; gap: .15em; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ HUD container */
+.cz-hud { position: absolute; inset: 0; pointer-events: none; }
+.cp-hud:not(.show) .cz-hearts { transform: translateX(-130%); }
+.cp-hud:not(.show) .cz-wave { transform: translate(-50%, -160%); }
+.cp-hud:not(.show) .cz-weapons { transform: translate(-50%, 180%); }
+.cp-hud:not(.show) .cz-slot { pointer-events: none; }
+.cp-win-open .cz-hud > :not(.cz-hurt), .cp-shop-open .cz-hud { opacity: 0; transition: opacity .4s ease; }
+.cp-win-open .cz-slot { pointer-events: none; }
+
+/* hearts (top left, where the Cité shows its crystals) */
+.cz-hearts {
+  position: absolute; left: calc(var(--sl) + 1em); top: calc(var(--st) + 1em);
+  display: flex; align-items: center; gap: .12em; padding: .38em .65em .42em .5em; border-radius: 1.5em; box-sizing: border-box; min-height: 3em;
+  background: linear-gradient(180deg, var(--g1), var(--g2)); border: .18em solid var(--ink);
+  box-shadow: inset 0 .16em 0 rgba(255,255,255,.38), 0 .26em 0 rgba(18,16,60,.45);
+  transition: transform .6s cubic-bezier(.2,1.3,.4,1) .3s;
+}
+.cz-heart { position: relative; display: block; width: 2em; height: 2em; }
+.cz-heart > .cp-zico { width: 100%; height: 100%; display: block; filter: drop-shadow(0 .1em 0 rgba(18,16,60,.4)); transition: transform .2s; }
+.cz-heart-pop { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.cz-heart-pop .cp-zico { width: 100%; height: 100%; display: block; }
+.cz-heart.off > .cp-zico .cz-hb { fill: rgba(16,12,58,.62); }
+.cz-heart.off > .cp-zico .cz-hh { opacity: 0; }
+.cz-heart.off > .cp-zico { transform: scale(.86); filter: none; }
+.cz-hearts.low .cz-heart:not(.off) > .cp-zico { animation: cz-beat .9s ease-in-out infinite; }
+.cz-hearts.last { background: linear-gradient(180deg, rgba(220,60,90,.75), rgba(120,20,60,.82)); }
+.cz-hearts.last .cz-heart:not(.off) > .cp-zico { animation-duration: .6s; }
+
+/* wave plate (top centre) */
+.cz-wave {
+  position: absolute; left: 50%; top: calc(var(--st) + .9em); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; padding: .28em 1.2em .38em; border-radius: 1.4em; box-sizing: border-box;
+  background: linear-gradient(180deg, var(--g1), var(--g2)); border: .18em solid var(--ink);
+  box-shadow: inset 0 .16em 0 rgba(255,255,255,.38), 0 .26em 0 rgba(18,16,60,.45);
+  white-space: nowrap; transition: transform .6s cubic-bezier(.2,1.3,.4,1) .3s, background .3s;
+}
+.cz-wave-main { font-size: 1.35em; font-weight: 900; line-height: 1.1; text-shadow: var(--ol); letter-spacing: .02em; color: #fff3a0; }
+.cz-wave-sub { display: flex; align-items: center; gap: .35em; margin-top: .1em; font-size: .9em; font-weight: 800; text-shadow: 0 .08em 0 rgba(18,16,60,.7); font-variant-numeric: tabular-nums; }
+.cz-wave-ico .cp-zico { width: 1.45em; height: 1.45em; display: block; }
+.cz-wave[data-stage="vague"] { background: linear-gradient(180deg, rgba(150,60,170,.72), rgba(70,24,110,.84)); }
+.cz-wave[data-stage="aube"] { background: linear-gradient(180deg, rgba(255,170,140,.85), rgba(230,90,140,.85)); }
+.cz-wave.alert .cz-wave-sub { color: #ffd0c8; animation: cz-beat .5s ease-in-out infinite; }
+
+/* cache hint: an arrow toward the nearest weapon not found (+ its riddle while calm) */
+.cz-cache {
+  position: absolute; left: 50%; top: calc(var(--st) + 5.5em); transform: translate(-50%, -.6em) scale(.94); opacity: 0;
+  display: flex; align-items: center; gap: .5em; max-width: min(90vw, 30em); padding: .26em .9em .3em .35em; border-radius: 1.3em; box-sizing: border-box;
+  font-size: .86em; font-weight: 700; text-shadow: 0 .08em 0 rgba(18,16,60,.65);
+  background: linear-gradient(180deg, rgba(60,40,120,.72), rgba(30,20,80,.8)); border: .15em solid var(--ink);
+  box-shadow: inset 0 .12em 0 rgba(255,255,255,.25), 0 .2em 0 rgba(18,16,60,.4);
+  transition: opacity .35s ease, transform .4s cubic-bezier(.2,1.5,.4,1);
+}
+.cz-cache.show { opacity: 1; transform: translate(-50%, 0); }
+.cz-cache-arrow { flex: none; display: block; width: 1.9em; height: 1.9em; border-radius: 50%; background: rgba(255,255,255,.14); transition: transform .15s linear; }
+.cz-cache-arrow .cp-zico { width: 100%; height: 100%; display: block; }
+.cz-cache-text { min-width: 0; line-height: 1.15; }
+.cz-cache-dist { flex: none; font-weight: 900; color: #fff3a0; font-variant-numeric: tabular-nums; }
+.cz-cache.compact .cz-cache-text { display: none; }
+.cz-cache.compact { padding-right: .75em; }
+
+/* weapon bar (bottom centre on desktop) */
+.cz-weapons {
+  position: absolute; left: 50%; bottom: calc(var(--sb) + 1em); transform: translateX(-50%);
+  display: flex; align-items: center; gap: .4em; transition: transform .6s cubic-bezier(.2,1.3,.4,1) .3s;
+}
+.cz-slots {
+  display: flex; align-items: flex-end; gap: .38em; padding: .4em .5em .45em; border-radius: 1.3em;
+  background: linear-gradient(180deg, rgba(40,30,100,.5), rgba(20,14,64,.66)); border: .15em solid var(--ink);
+  box-shadow: inset 0 .12em 0 rgba(255,255,255,.22), 0 .22em 0 rgba(18,16,60,.4);
+}
+.cz-slot {
+  position: relative; pointer-events: auto; cursor: pointer; margin: 0; padding: 0; font: inherit; color: inherit;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; -webkit-appearance: none; appearance: none;
+  width: 3.1em; height: 3.1em; border-radius: .9em; box-sizing: border-box; display: grid; place-items: center;
+  border: .15em solid var(--ink); background: rgba(12,10,56,.55); box-shadow: inset 0 .14em .2em rgba(0,0,0,.3);
+  transition: transform .18s cubic-bezier(.2,1.6,.4,1), background .2s, box-shadow .2s;
+}
+.cz-slot-ico .cp-zico { width: 2.2em; height: 2.2em; display: block; }
+.cz-slot:not(.owned) { cursor: default; }
+.cz-slot.owned { background: linear-gradient(180deg, rgba(150,170,255,.55), rgba(70,80,190,.7)); box-shadow: inset 0 .14em 0 rgba(255,255,255,.35), 0 .16em 0 rgba(18,16,60,.5); }
+.cz-slot.on {
+  transform: translateY(-.35em) scale(1.12);
+  background: radial-gradient(circle at 50% 30%, #fffbe0 0%, #ffd94e 55%, #f7a222 100%);
+  box-shadow: inset 0 .14em 0 rgba(255,255,255,.75), 0 .2em 0 var(--gold-lip), 0 .2em 0 .14em var(--ink), 0 0 1em rgba(255,214,80,.55);
+}
+.cz-slot-key { position: absolute; left: -.35em; top: -.45em; font-size: .56em; margin: 0; display: none; }
+.cz-weapons[data-dev="keyboard"] .cz-slot-key { display: inline-grid; }
+.cz-pad { display: none; font-size: .62em; margin: 0; }
+.cz-weapons[data-dev="gamepad"] .cz-pad { display: inline-grid; }
+.cz-slot-ready { position: absolute; left: .3em; right: .3em; bottom: .22em; height: .26em; border-radius: .2em; background: #fff; transform-origin: 0 50%; transform: scaleX(1); opacity: 0; box-shadow: 0 0 0 .07em var(--ink); }
+.cz-slot.on.charging .cz-slot-ready { opacity: 1; background: #fff3a0; }
+.cz-slot.new { animation: cz-new .9s cubic-bezier(.2,1.6,.4,1); }
+@media (hover: hover) { .cz-slot.owned:not(.on):hover { transform: translateY(-.15em); } }
+.cz-slot.owned:active { transform: translateY(.05em) scale(.94); }
+
+/* big banners (centre) */
+.cz-banner {
+  position: absolute; left: 0; right: 0; top: 24%; display: flex; flex-direction: column; align-items: center; pointer-events: none;
+  opacity: 0; transform: scale(.6); transition: opacity .25s ease, transform .3s ease;
+}
+.cz-banner.show { opacity: 1; transform: none; transition: opacity .2s ease, transform .5s cubic-bezier(.2,1.7,.4,1); }
+.cz-banner .cz-banner-title { height: 3.6em; width: auto; max-width: 94vw; transform: rotate(-3deg); filter: drop-shadow(0 .45em .5em rgba(10,8,50,.45)); }
+.cz-banner-ico { width: 4.2em; height: 4.2em; margin-bottom: -.3em; }
+.cz-banner-ico .cp-zico { width: 100%; height: 100%; display: block; filter: drop-shadow(0 0 .7em rgba(255,236,150,.9)) drop-shadow(0 .2em 0 rgba(18,16,60,.5)); }
+.cz-banner.show .cz-banner-ico { animation: cz-spin-in .7s cubic-bezier(.2,1.6,.4,1) both; }
+.cz-banner-sub {
+  margin-top: .1em; padding: .25em 1em .3em; border-radius: 1.1em; max-width: 88vw; text-align: center;
+  font-size: 1.02em; font-weight: 800; text-shadow: 0 .08em 0 rgba(18,16,60,.7);
+  background: linear-gradient(180deg, var(--g1), var(--g2)); border: .15em solid var(--ink);
+}
+
+/* hurt flash, and the low-heart warning */
+.cz-hurt { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255,40,60,0) 45%, rgba(255,40,70,.35) 75%, rgba(200,0,40,.65) 100%); }
+.cz-low .cz-hurt { animation: cz-low 1.4s ease-in-out infinite; }
+
+/* ------------------------------------------------------------------ end cards */
+.cz-end.cz-lost .cp-win-confetti { display: none; }
+.cz-end.cz-lost { background: radial-gradient(ellipse at center, rgba(40,10,60,.3), rgba(18,8,40,.66)); }
+.cz-end-title { display: flex; justify-content: center; }
+.cz-end-stats { display: flex; gap: .6em; width: 100%; }
+.cz-end-stats .cp-stat { padding: .45em .6em; gap: .45em; }
+.cz-end-stats .cp-stat-ico .cp-zico, .cz-end-stats .cp-stat-ico .cp-ico { width: 2em; height: 2em; }
+.cz-end-stats .cp-stat b { font-size: 1.5em; }
+.cz-end-weapons { display: flex; align-items: center; gap: .7em; }
+.cz-end-weapons small { font-size: .72em; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #c9d4ff; }
+.cz-end-wlist { display: flex; gap: .35em; }
+.cz-end-w { display: grid; place-items: center; width: 2.4em; height: 2.4em; border-radius: .7em; border: .14em solid var(--ink); background: rgba(12,10,56,.5); }
+.cz-end-w .cp-zico { width: 1.8em; height: 1.8em; }
+.cz-end-w.on { background: radial-gradient(circle at 50% 30%, #fffbe0, #ffd94e 60%, #f7a222); }
+.cz-end .cp-win-actions .cp-btn-blue { font-size: 1em; }
+
+/* ------------------------------------------------------------------ touch layout (zombie world) */
+/* phones: the weapon bar sits above the attack / jump buttons */
+.cp-monde-zombies.cp-dev-touch .cz-weapons { left: auto; right: calc(var(--sr) + 1.2em); bottom: calc(var(--sb) + 10.6em); transform: none; font-size: .86em; }
+.cp-monde-zombies.cp-dev-touch .cp-hud:not(.show) .cz-weapons { transform: translateX(150%); }
+
+/* ------------------------------------------------------------------ layout variants */
+@media (max-height: 480px) and (orientation: landscape) {
+  .cp-worlds { font-size: .88em; transform: translateY(-46%); }
+  .cp-world { width: 14.5em; }
+  .cp-world-line { font-size: .7em; }
+  .cp-world-pic { width: 4.8em; height: 3.6em; }
+  .cz-banner { top: 20%; }
+  .cz-banner .cz-banner-title { height: 3em; }
+  .cz-cache { top: calc(var(--st) + 5em); }
+  .cp-monde-zombies .cp-toast { top: calc(var(--st) + 7.8em); }
+  .cz-end-weapons small { display: none; }
+  .cp-monde-zombies .cp-title .cp-chip { font-size: .7em; }
+  .cp-pause .cp-row-world { grid-column: 2; flex-direction: row; align-items: center; justify-content: space-between; gap: 1em; }
+  .cp-pause .cp-row-world label { white-space: nowrap; }
+  .cp-pause .cp-world-go { align-self: auto; }
+  .cp-world-go .cp-world-mini { width: 1.9em; height: 1.9em; }
+}
+@media (orientation: portrait) {
+  /* under the ribbon, two cards side by side (the line of text is dropped) */
+  .cp-worlds { position: relative; left: auto; top: auto; transform: none; margin: .7em 0 auto; font-size: .9em; order: 1; }
+  .cp-title-bottom { order: 2; }
+  .cp-worlds-cards { flex-direction: row; gap: .4em; padding: .8em .45em .45em; }
+  .cp-world { width: 12.6em; max-width: 46vw; padding: .28em .5em .28em .28em; gap: .45em; }
+  .cp-world-pic { width: 4em; height: 3em; border-radius: .6em; }
+  .cp-world-line { display: none; }
+  .cp-world-name { font-size: .86em; }
+  .cp-title-top { margin-bottom: 0; }
+  .cz-hearts { left: calc(var(--sl) + .7em); top: calc(var(--st) + .9em); font-size: .86em; }
+  .cz-wave { top: calc(var(--st) + 4.6em); font-size: .92em; }
+  .cz-cache { top: calc(var(--st) + 8.7em); max-width: 92vw; }
+  .cp-monde-zombies .cp-toast { top: calc(var(--st) + 12em); }
+  .cp-monde-zombies .cp-purse { top: calc(var(--st) + 4.5em); }
+  .cz-banner { top: 27%; }
+  .cz-banner .cz-banner-title { height: 2.7em; }
+  .cp-monde-zombies.cp-dev-touch .cz-weapons { right: 0; left: 0; margin: 0 auto; width: max-content; bottom: calc(var(--sb) + 13.6em); }
+  .cp-monde-zombies .cp-hint, .cp-monde-zombies.cp-dev-touch .cp-hint { bottom: calc(var(--sb) + 18.4em); }
+  .cz-end-stats .cp-stat { flex-direction: column; text-align: center; gap: .2em; }
+  /* four chips: two by two, and the title block lifted a little to keep the hero plate free */
+  .cp-monde-zombies .cp-title { padding-bottom: calc(var(--sb) + 8.9em); }
+  .cp-monde-zombies .cp-title .cp-controls { display: grid; grid-template-columns: 1fr 1fr; gap: .35em; margin-top: .9em; }
+  .cp-monde-zombies .cp-title .cp-chip { font-size: .74em; }
+}
+
+@keyframes cz-beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.2); } 30% { transform: scale(.96); } 45% { transform: scale(1.1); } }
+@keyframes cz-new { 0% { transform: scale(.4) rotate(-20deg); } 50% { transform: translateY(-.6em) scale(1.45) rotate(8deg); } 100% { transform: translateY(-.35em) scale(1.12); } }
+@keyframes cz-spin-in { 0% { transform: scale(.2) rotate(-180deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes cz-nudge { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-.2em); } 60% { transform: translateX(.2em); } }
+@keyframes cz-low { 0%, 100% { opacity: .25; } 50% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) {
+  .cz-hearts .cz-heart > .cp-zico, .cz-wave-sub, .cz-low .cz-hurt, .cp-worlds { animation: none !important; }
+}

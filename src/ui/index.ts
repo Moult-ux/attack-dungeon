@@ -12,15 +12,24 @@ import { createHints } from './hints';
 import { createPause, type PauseMenu } from './pause';
 import { createWin, type WinScreen } from './win';
 import { createShopUi, type ShopUi } from './shop';
+import { createZombieHud, type ZombieHud } from './zombies/hud';
+import { createZombieEnd, type ZombieEnd } from './zombies/end';
+import { goToWorld } from './worlds';
 import { broadcastMute, enterFullscreen, prefs } from './prefs';
 import { rotateIcon } from './icons';
 import './ui.css';
+import './zombies/zombies.css'; // world picker (both worlds) + everything of « La Nuit des Zombies »
 
 let root: HTMLElement;
 let title: TitleScreen, hud: Hud, fx: Fx, pause: PauseMenu, win: WinScreen;
 let shop: ShopUi;
 let hints: ReturnType<typeof createHints>;
 let rotateEl: HTMLElement;
+// « La Nuit des Zombies » only (null in the Cité).
+let zhud: ZombieHud | null = null;
+let zend: ZombieEnd | null = null;
+let runStartEarned = 0;
+let endTimer = 0, endPhase = '', endTime = 0;
 
 let started = false;
 let lastIsland = '';
@@ -74,8 +83,9 @@ export const uiModule: GameModule = {
     const ui = ctx.uiRoot;
     ui.classList.add('cp-ui');
     ui.classList.toggle('cp-is-touch', ctx.quality.isTouch);
-    root = h('div', 'cp-root', SVG_DEFS);
+    root = h('div', `cp-root cp-monde-${ctx.world}`, SVG_DEFS);
     ui.appendChild(root);
+    const zombieWorld = ctx.world === 'zombies';
 
     // ---------------------------------------------------------------- start
     const play = (fromGesture: boolean) => {
@@ -99,6 +109,8 @@ export const uiModule: GameModule = {
     // ---------------------------------------------------------------- hud & friends
     hud = createHud(ctx, () => setPaused(ctx, true));
     root.appendChild(hud.el);
+    // Zombie world: hearts, waves, banners, weapon bar, cache hint (the Cité's crystal counter and clock are hidden by CSS).
+    if (zombieWorld) { zhud = createZombieHud(ctx); hud.el.appendChild(zhud.el); }
     hints = createHints(ctx, root);
     rotateEl = h('div', 'cp-rotate', `${rotateIcon}<span>Tourne ton téléphone pour mieux voir</span>`);
     root.appendChild(rotateEl);
@@ -111,13 +123,32 @@ export const uiModule: GameModule = {
     win = createWin(ctx, () => { win.close(); root.classList.remove('cp-win-open'); root.classList.add('cp-admire'); inputBridge.blocked = pause.isOpen; ctx.game.freeRoam = true; });
     root.append(pause.el, win.el);
 
+    // Zombie world: the end-of-night cards. « Rejouer » / « Réessayer » start a new night on the same page.
+    if (zombieWorld) {
+      zend = createZombieEnd(ctx, {
+        retry: () => {
+          clearTimeout(endTimer); endTimer = 0; endPhase = '';
+          zend!.close();
+          root.classList.remove('cp-win-open');
+          zhud?.reset();
+          ctx.zombies?.restart();
+          runStartEarned = ctx.economy.earned;
+          inputBridge.blocked = pause.isOpen;
+          // The tap on the button is the user gesture: capture the mouse again for desktop players.
+          if (ctx.input.lastDevice === 'keyboard') inputBridge.requestPointerLock();
+        },
+        home: () => goToWorld(ctx, 'cite'),
+      });
+      root.appendChild(zend.el);
+    }
+
     // Purse, « Boutique » prompt and shop screen (src/ui/shop/). The shop is not a pause: the world keeps living.
     shop = createShopUi(ctx, { root, hud, setBlocked: (on) => { inputBridge.blocked = on || pause.isOpen || win.isOpen; if (on) inputBridge.exitPointerLock(); } });
     inputBridge.onInteract = () => !pause.isOpen && !win.isOpen && shop.interact();
 
     inputBridge.onPause = () => {
       if (ctx.game.phase !== 'playing' && ctx.game.phase !== 'won') return;
-      if (win.isOpen) return;
+      if (win.isOpen || zend?.isOpen) return;
       if (shop.bagOpen) { shop.closeBag(); return; } // Esc closes « Mon sac », back to the pause menu
       // Esc closes the shop first (never both the shop and the pause menu).
       if (shop.isOpen && !pause.isOpen) { shop.close(); return; }
@@ -127,7 +158,7 @@ export const uiModule: GameModule = {
     };
     // Leaving the tab / app mid-run opens the menu, so the player comes back to a calm screen.
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && ctx.game.phase === 'playing' && !win.isOpen) setPaused(ctx, true);
+      if (document.hidden && ctx.game.phase === 'playing' && !win.isOpen && !zend?.isOpen) setPaused(ctx, true);
     });
 
     // ---------------------------------------------------------------- events
@@ -139,7 +170,9 @@ export const uiModule: GameModule = {
       lastIsland = ctx.player.lastIsland;
       visited.add(lastIsland);
       const island = ctx.level.islands.find((i) => i.id === lastIsland);
-      window.setTimeout(() => hud.toast(island ? island.name : 'Objectif', `Retrouve les ${ctx.game.total} cristaux`, 4200), 500);
+      runStartEarned = ctx.economy.earned;
+      const objective = zombieWorld ? 'Survis jusqu’à l’aube !' : `Retrouve les ${ctx.game.total} cristaux`;
+      window.setTimeout(() => hud.toast(island ? island.name : 'Objectif', objective, 4200), 500);
     });
     ctx.events.on('crystal:collected', (e) => {
       fx.flash();
@@ -225,6 +258,32 @@ export const uiModule: GameModule = {
       }
       hints.update(dt, phase === 'playing' && !inputBridge.blocked);
       shop.update(dt);
+      if (zhud) {
+        zhud.update(dt, phase === 'playing' && !inputBridge.blocked);
+        // End of the night (dawn or no heart left): the card comes up once the moment has been seen.
+        if ((phase === 'won' || phase === 'lost') && endPhase !== phase && !zend!.isOpen) {
+          endPhase = phase;
+          endTime = ctx.game.runTime;
+          clearTimeout(endTimer);
+          endTimer = window.setTimeout(() => {
+            endTimer = 0;
+            const z = ctx.zombies;
+            if (!z || ctx.game.phase !== endPhase) return;
+            if (pause.isOpen) setPaused(ctx, false);
+            inputBridge.blocked = true;
+            inputBridge.exitPointerLock();
+            root.classList.add('cp-win-open');
+            zend!.open(endPhase as 'won' | 'lost', {
+              defeated: z.defeated, time: endTime, coins: ctx.economy.earned - runStartEarned,
+              weapons: z.weapons, wave: z.wave, waves: z.waves,
+            });
+          }, phase === 'won' ? 3600 : 1400);
+        } else if (phase === 'playing' && endPhase) {
+          // A new night began some other way (debug, restart from elsewhere).
+          endPhase = '';
+          if (zend!.isOpen) { zend!.close(); root.classList.remove('cp-win-open'); inputBridge.blocked = pause.isOpen; }
+        }
+      }
     }
 
     // Portrait on a phone: a discreet nudge that fades by itself.

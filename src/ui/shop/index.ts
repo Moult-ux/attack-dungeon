@@ -51,6 +51,13 @@ export function createShopUi(ctx: GameContext, { root, hud, setBlocked }: ShopUi
   const purse = createPurse(ctx);
   hud.el.appendChild(purse.el);
 
+  // « La Nuit des Zombies »: no shop, no chests, no Carnet — only the purse (coins are earned at night). A wave bonus
+  // or the dawn prize lets a « +n » chip float off it.
+  if (ctx.world === 'zombies') {
+    ctx.events.on('coins:changed', (e) => { if (e.reason === 'zombie' && e.delta >= 5) purse.gain(e.delta); });
+    return { isOpen: false, bagOpen: false, interact: () => false, close() {}, closeBag() {}, update(dt) { purse.update(dt); } };
+  }
+
   // ---------------------------------------------------------------- prompt: a real button, one thumb away from the jump button
   const prompt = button('cp-btn cp-shop-prompt',
     `<span class="cp-shop-prompt-ico">${colored(bagIcon)}</span><span class="cp-shop-prompt-label">Boutique</span><kbd class="cp-key cp-shop-glyph g-key">E</kbd><i class="cp-shop-pad g-pad k-y">Y</i>`,
