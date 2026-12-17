@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const out = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist-artifact');
 const walk = (dir) => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
+// The installable app's icons are for the plain build only (tools/vite-pwa.mjs): the artifact cannot be installed.
+rmSync(join(out, 'icons'), { recursive: true, force: true });
 let total = 0;
 for (const file of walk(out)) {
   if (file.endsWith('.glb')) {

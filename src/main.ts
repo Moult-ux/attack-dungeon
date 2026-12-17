@@ -8,6 +8,7 @@ import { detectQuality } from './core/quality';
 import { createAssets } from './core/assets';
 import { installDebug } from './core/debug';
 import { createHostSaveAdapter } from './core/host-save';
+import { setupPwa } from './core/pwa';
 import { createEconomy } from './game/economy/state';
 import { createSaveStore } from './game/economy/save';
 import { createRender } from './render';
@@ -129,6 +130,7 @@ async function boot() {
   });
 }
 
+setupPwa();
 boot().catch((err) => {
   console.error(err);
   const t = document.getElementById('boot-text');

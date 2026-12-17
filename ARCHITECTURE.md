@@ -233,3 +233,19 @@ The treasure feature may spend 12 draw calls / 25 k triangles of the low-tier bu
   `medieval-hexagon/Assets/gltf/**` (buildings in 4 colours + neutral, nature, props; miniature scale, one shared
   atlas texture `hexagons_medieval.png`) and `adventurers/` (5 rigged characters with ~75 animation clips each, weapons).
   Runtime files go under `public/assets/`. `@gltf-transform/*` and `sharp` are installed for build-time processing.
+
+## Installable app (PWA)
+
+The plain build (`npm run build` → `dist/`) is an installable app that plays offline. `tools/vite-pwa.mjs` (a Vite plugin)
+adds the manifest, the icons (`public/icons/`, made by `tools/pwa-icons.mjs`), the iOS tags and a `_headers` file
+(Netlify, Cloudflare Pages), then writes `dist/sw.js`, a service worker that stores **every** file of the build at the
+first visit and serves them from the cache from then on: instant start, no network needed. `src/core/pwa.ts` registers
+it (production build, top-level page only) and, once installed, asks the browser to keep the storage.
+
+Updates: a new deploy changes `sw.js` (its version is a hash of all files); the browser downloads it in the background,
+and the next launch switches to it with one reload at boot, never mid-game. The old cache is then deleted.
+
+The artifact build (`npm run build:artifact`) has none of this: a sandboxed iframe cannot install an app.
+The save of the installed app is its own `localStorage` (the cloud save only exists inside claude.ai).
+
+Check: `npm run build && node tools/pwa-check.mjs` (install, offline in both worlds with the server stopped, update).
