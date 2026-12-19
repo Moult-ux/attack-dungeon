@@ -49,6 +49,8 @@ export function createHeroPicker(ctx: GameContext, opts: HeroPickerOptions): Her
     group.appendChild(b);
     return b;
   });
+  // three heroes or more: smaller cards, so the plate stays clear of « Jouer » and of the controls
+  if (!seg && buttons.length > 2) group.classList.add('cp-many');
 
   const choose = (key: HeroKey) => {
     opts.onUse?.();

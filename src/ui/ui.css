@@ -222,6 +222,10 @@
   transform: translateY(-.12em);
 }
 .cp-hero.on .cp-hero-name { color: #fff3a0; }
+.cp-heroes-cards.cp-many { gap: .4em; padding-left: .5em; padding-right: .5em; }
+.cp-many .cp-hero { width: 4.5em; }
+.cp-many .cp-hero-pic { width: 3.95em; height: 3.95em; border-radius: .95em; }
+.cp-many .cp-hero-name { font-size: .68em; }
 .cp-hero:active .cp-hero-pic { transform: translateY(.1em) scale(.95); }
 @media (hover: hover) { .cp-hero:not(.on):hover .cp-hero-pic { transform: translateY(-.12em); } .cp-hero:not(.on):hover img { filter: none; } }
 .cp-hero:focus-visible .cp-hero-pic, .cp-hero-opt:focus-visible { outline: .18em solid #fff; outline-offset: .14em; }
@@ -454,6 +458,11 @@
   .cp-hero { flex-direction: row; width: auto; gap: .45em; padding-right: .35em; }
   .cp-hero-pic { width: 3.3em; height: 3.3em; border-radius: .85em; }
   .cp-hero-name { font-size: .82em; }
+  /* three heroes or more: portrait above the name, smaller, so the row still fits between the controls and the hint */
+  .cp-many .cp-hero { flex-direction: column; width: 4.2em; gap: .18em; padding-right: 0; }
+  .cp-many .cp-hero-pic { width: 2.7em; height: 2.7em; border-radius: .75em; }
+  .cp-many .cp-hero-name { font-size: .68em; }
+  .cp-heroes-cards.cp-many { padding: .5em .5em .3em; gap: .35em; }
   .cp-root:not(.cp-playing) .cp-rotate { bottom: calc(var(--sb) + .35em); }
   .cp-logo { width: min(37em, 92vw, 46vh); }
   .cp-title .cp-controls { flex-wrap: nowrap; gap: .4em; }

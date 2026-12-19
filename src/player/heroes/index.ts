@@ -5,6 +5,7 @@
 import type { HeroInfo, HeroKey, HeroModule } from './types';
 import { meta as mage } from './mage/meta';
 import { meta as fidele } from './fidele/meta';
+import { meta as farceur } from './farceur/meta';
 
 export interface HeroEntry extends HeroInfo {
   /** Dynamic import: the model's code (and whatever it imports alone) is only fetched when it is chosen. */
@@ -14,6 +15,7 @@ export interface HeroEntry extends HeroInfo {
 export const HEROES: Record<HeroKey, HeroEntry> = {
   fidele: { ...fidele, load: () => import('./fidele/index') },
   mage: { ...mage, load: () => import('./mage/index') },
+  farceur: { ...farceur, load: () => import('./farceur/index') },
 };
 
 export const HERO_KEYS = Object.keys(HEROES) as HeroKey[];
