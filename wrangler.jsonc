@@ -1,0 +1,7 @@
+// Hébergement sur Cloudflare (Workers, fichiers statiques) : à chaque push sur `main`, Cloudflare lance
+// `npm run build` puis `npx wrangler deploy`, qui met en ligne le dossier dist/ (le jeu et son application installable).
+{
+  "name": "attack-dungeon",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "./dist" }
+}
