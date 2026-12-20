@@ -40,17 +40,17 @@ export function buildBody(): BuiltGeometry {
   const M = new THREE.Matrix4();
 
   // ================================================================ the tail (inside the robe down to a curled point)
-  ghostTail(b, { top: 0.8, tipY: 0.1, hw: 0.2, hd: 0.17, color: C.tail, tipColor: C.tailTip });
+  ghostTail(b, { top: 0.88, tipY: 0.12, hw: 0.22, hd: 0.19, color: C.tail, tipColor: C.tailTip, curl: 1.4 });
 
   // ================================================================ robe: striped, flaring to a ragged hem
   b.begin(); b.setColor(WHITE); b.texMix = 1;
-  b.skin = (_x, y) => { b.boneA = BONE.spine; b.boneB = BONE.hips; b.weightB = 1 - smooth(y, 0.78, 0.95); };
+  b.skin = (_x, y) => { b.boneA = BONE.spine; b.boneB = BONE.hips; b.weightB = 1 - smooth(y, 0.85, 1.0); };
   b.uvFn = (x, y, z, out) => { robeUv(around(x, z), y, out); };
   {
     const rings: Ring[] = [
-      { y: 0.6, hw: 0.262, hd: 0.205, r: 0.13 },
-      { y: 0.75, hw: 0.236, hd: 0.182, r: 0.12 },
-      { y: 0.95, hw: 0.206, hd: 0.152, r: 0.1 },
+      { y: 0.7, hw: 0.262, hd: 0.205, r: 0.13 },
+      { y: 0.83, hw: 0.236, hd: 0.182, r: 0.12 },
+      { y: 0.98, hw: 0.208, hd: 0.154, r: 0.1 },
       { y: 1.12, hw: 0.196, hd: 0.142, r: 0.09 },
       { y: 1.23, hw: 0.2, hd: 0.142, r: 0.085 },
       { y: 1.29, hw: 0.165, hd: 0.118, r: 0.07 },
@@ -60,7 +60,7 @@ export function buildBody(): BuiltGeometry {
   }
   b.end(50);
   b.uvFn = null; b.texMix = 0;
-  jaggedRing(b, { y: 0.605, hw: 0.262, hd: 0.205, n: 16, len: 0.075, dir: -1, flare: 0.08, color: C.robeDark });
+  jaggedRing(b, { y: 0.705, hw: 0.262, hd: 0.205, n: 16, len: 0.08, dir: -1, flare: 0.08, color: C.robeDark });
   b.skin = null;
 
   // ================================================================ jagged collar, around the neck and over the shoulders
@@ -148,7 +148,7 @@ export function buildBody(): BuiltGeometry {
       // three zigzag strokes, wide to thin, lighter at the core
       const pts = [p0.clone()];
       const side = new THREE.Vector3(1, 0, 0);
-      const steps: [number, number][] = [[0.13, 0.05], [0.1, -0.06], [0.14, 0.05]];
+      const steps: [number, number][] = [[0.17, 0.07], [0.13, -0.08], [0.19, 0.07]];
       for (const [len, off] of steps) pts.push(pts[pts.length - 1].clone().addScaledVector(dir, len).addScaledVector(side, off));
       for (let i = 0; i < 3; i++) {
         const a = pts[i], c = pts[i + 1], d = c.clone().sub(a), L = d.length();
@@ -156,7 +156,7 @@ export function buildBody(): BuiltGeometry {
           .multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())));
         b.setTransform(m);
         b.begin(); b.setColor(C.bolt);
-        const w0 = 0.03 - i * 0.008, w1 = 0.022 - i * 0.008;
+        const w0 = 0.048 - i * 0.012, w1 = 0.036 - i * 0.012;
         b.loft([
           { y: -0.012, hw: w0, hd: 0.012, r: 0.008, color: C.bolt },
           { y: L * 0.5, hw: (w0 + w1) / 2, hd: 0.013, r: 0.008, color: C.boltCore },
@@ -177,7 +177,7 @@ export function buildBody(): BuiltGeometry {
       const rings: Ring[] = [];
       const n = 12;
       for (let i = 0; i <= n; i++) {
-        const t = i / n, y = 0.18 + 1.25 * t;
+        const t = i / n, y = 0.42 + 1.01 * t;
         const r = 0.017 + 0.006 * Math.abs(Math.sin(t * 17)) + (t > 0.9 ? 0.006 : 0);
         rings.push({ y, hw: r, hd: r, r, cx: x0 + 0.012 * Math.sin(t * 11), cz: z0 + 0.01 * Math.cos(t * 9), color: i % 3 === 0 ? C.woodDark : C.wood });
       }
