@@ -70,7 +70,7 @@ export interface CollisionWorld {
 
 // ---------------------------------------------------------------- player
 /** The playable hero models. One directory per key under `src/player/heroes/` (see `heroes/types.ts`). */
-export type HeroKey = 'fidele' | 'mage' | 'farceur' | 'sorciere';
+export type HeroKey = 'fidele' | 'mage' | 'farceur' | 'sorciere' | 'poupee';
 
 /** What a hero picker needs to show. Text is French (user-facing). */
 export interface HeroInfo {
