@@ -106,18 +106,33 @@ export function ghostTail(b: MeshBuilder, o: {
   b.uvFn = null;
 }
 
-/** A will-o'-wisp: a round flame with a curled tip, `size` tall, bobbing on its own `phase` (0…1). */
+/**
+ * A will-o'-wisp: a round flame whose tip licks up and curls to one side, with a pale glowing core bulging at its
+ * front (the swirl of the drawing), `size` tall, bobbing on its own `phase` (0…1).
+ */
 export function wisp(b: MeshBuilder, bone: number, at: Vec3, size: number, color: THREE.Color, phase: number): void {
-  const [x, y, z] = at, R = size * 0.32;
+  const [x, y, z] = at, R = size * 0.34;
+  const side = phase < 0.5 ? 1 : -1;
   const rings: Ring[] = [];
-  const prof = [[0, 0.15], [0.08, 0.6], [0.22, 0.92], [0.38, 1], [0.55, 0.86], [0.7, 0.58], [0.84, 0.3], [1, 0.02]];
+  const prof = [[0, 0.12], [0.06, 0.62], [0.18, 0.95], [0.32, 1], [0.46, 0.84], [0.6, 0.6], [0.72, 0.4], [0.84, 0.22], [0.94, 0.09], [1, 0.02]];
   for (const [t, k] of prof) {
-    rings.push({ y: y + size * t, hw: R * k, hd: R * k, r: R * k, cx: x + size * 0.12 * t * t, cz: z, color: color.clone().lerp(WHITE, (1 - t) * 0.35) });
+    const curl = side * size * (0.05 * t + 0.26 * Math.pow(t, 3));
+    rings.push({ y: y + size * t, hw: R * k, hd: R * k * 0.9, r: R * k * 0.9, cx: x + curl, cz: z - size * 0.06 * t * t, color: color.clone().lerp(WHITE, (1 - t) * 0.22) });
   }
   b.setBone(bone);
   const prev = b.outline; b.outline = 0.55;
   b.uvFn = (_x, _y, _z, out) => out.set(phase, FLAG.wisp);
   b.loft(rings, { seg: 3 });
+  b.end(70);
+  // the core: a pale lens bulging out of the front of the belly
+  const r = R * 0.52, cy = y + size * 0.3;
+  b.outline = 0;
+  const core = color.clone().lerp(WHITE, 0.72);
+  const coreRings: Ring[] = [];
+  for (const [t, k] of [[-1, 0.05], [-0.7, 0.72], [-0.3, 0.97], [0.15, 0.97], [0.55, 0.72], [0.85, 0.35], [1, 0.05]]) {
+    coreRings.push({ y: cy + r * t, hw: r * k, hd: r * k * 0.55, r: r * k * 0.55, cx: x + side * size * 0.02, cz: z + R * 0.62, color: core });
+  }
+  b.loft(coreRings, { seg: 3 });
   b.end(70);
   b.uvFn = null; b.outline = prev;
 }
