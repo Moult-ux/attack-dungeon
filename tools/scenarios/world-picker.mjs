@@ -92,7 +92,7 @@ export default async ({ page, shot, ev, frames, sleep, log }) => {
   check((await ev(`__game.ctx.game.phase`)) === 'title', 'back on the title screen');
 
   // ---- the hero chosen in one world comes along (same save)
-  check(['fidele', 'mage', 'farceur'].includes(await ev(`__game.hero()`)), 'hero still there');
+  check(['fidele', 'mage', 'farceur', 'sorciere', 'samourai', 'poupee'].includes(await ev(`__game.hero()`)), 'hero still there');
 
   // ---- localStorage refused: the choice travels in the URL
   await page.addInitScript(() => {

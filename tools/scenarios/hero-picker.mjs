@@ -20,7 +20,7 @@ export default async ({ page, shot, ev, frames, sleep, log }) => {
   check((await ev(`__game.hero()`)) === 'fidele', 'new player: Le Fidèle is the hero', await ev(`__game.hero()`));
   check((await ev(`__game.ctx.game.phase`)) === 'title', 'title screen');
   const cards = await ev(`[...document.querySelectorAll('.cp-hero')].map((b) => b.dataset.key + (b.classList.contains('on') ? '*' : ''))`);
-  check(cards.join() === 'fidele*,mage,farceur', 'three cards, Le Fidèle selected', cards.join());
+  check(cards.join() === 'fidele*,mage,farceur,sorciere,samourai,poupee', 'six cards, Le Fidèle selected', cards.join());
   const imgs = await ev(`Promise.all([...document.querySelectorAll('.cp-hero img')].map((i) => i.decode().then(() => i.naturalWidth, () => 0)))`);
   check(imgs.every((w) => w > 0), 'portraits load', imgs.join());
   const play = await rect('.cp-btn-play'), picker = await rect('.cp-heroes'), chips = await rect('.cp-title .cp-controls');
@@ -69,7 +69,7 @@ export default async ({ page, shot, ev, frames, sleep, log }) => {
   await ev(`document.querySelector('.cp-pause-btn').click()`); await frames(4); await sleep(500);
   check(await ev(`document.querySelector('.cp-pause').classList.contains('open')`), 'pause menu open');
   const opts = await ev(`[...document.querySelectorAll('.cp-hero-opt')].map((b) => b.textContent.trim() + (b.classList.contains('on') ? '*' : ''))`);
-  check(opts.join() === 'Le Fidèle*,Le Mage,Le Farceur', 'pause menu lists every hero', opts.join());
+  check(opts.join() === 'Le Fidèle*,Le Mage,Le Farceur,La Sorcière,Le Samouraï,La Poupée', 'pause menu lists every hero', opts.join());
   await tap('.cp-hero-opt[data-key="mage"]');
   await page.waitForFunction(() => window.__game.hero() === 'mage', null, { timeout: 120000 });
   await frames(3);

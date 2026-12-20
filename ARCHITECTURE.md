@@ -29,7 +29,7 @@ midday toward a golden dusk; the last one triggers a finale. Main inspiration: F
 | `src/player/heroes/<key>/` (`fidele`, `mage`) | one author per hero | the visual character: model, materials, animation (see "Heroes") |
 | `src/input/`, `src/ui/`, `public/assets/ui/` | interface | keyboard/mouse/gamepad/touch, HUD, title & win screens, hero picker |
 | `src/ui/shop/` | boutique-ui | purse pill, « Boutique » prompt, shop screen, Carnet (see "Treasure") |
-| `src/game/`, `src/audio/` | gameplay | crystals, updrafts (visuals), progression, finale, synthesised audio |
+| `src/game/`, `src/audio/` | gameplay | crystals, updrafts (visuals), progression, finale, synthesised sound effects, looped music of the Cité (`public/assets/audio/`) |
 | `src/game/economy/` | economie | purse rules, SaveStore, chests, coins, hints (see "Treasure") |
 | `src/core/catalogue.ts`, `src/core/host-save.ts` | core (lead) | shop items as data; the host-store adapter slot |
 

@@ -7,7 +7,7 @@ export default async ({ shot, ev, frames, log }) => {
   const fails = [];
   const check = (ok, what, detail = '') => { log(ok ? '  ok  ' : '  FAIL', what, detail); if (!ok) fails.push(what); };
   const KEYS = await ev(`__game.heroes().map((h) => h.key)`);
-  check(KEYS.join() === 'fidele,mage,farceur', 'catalogue: Le Fidèle first, then the Mage and Le Farceur', JSON.stringify(await ev(`__game.heroes()`)));
+  check(KEYS.join() === 'fidele,mage,farceur,sorciere,samourai,poupee', 'catalogue: Le Fidèle first, then the others in order', JSON.stringify(await ev(`__game.heroes()`)));
   const probe = () => ev(`(() => { const g = __game, P = __player, m = g.ctx.render.renderer.info.memory; let roots = 0; g.ctx.scene.traverse((o) => { if (o.name === 'player') roots++; });
     return { hero: g.hero(), roots, same: g.ctx.player.object === P.hero.root, inScene: P.hero.root.parent === g.ctx.scene, st: P.state(), amount: +P.hero.gliderAmount.toFixed(2),
       rootPos: P.hero.root.position.toArray().map((v) => +v.toFixed(2)), geometries: m.geometries, textures: m.textures, pivot: P.rig.pivotHeight }; })()`);

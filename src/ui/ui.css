@@ -226,6 +226,9 @@
 .cp-many .cp-hero { width: 4.5em; }
 .cp-many .cp-hero-pic { width: 3.95em; height: 3.95em; border-radius: .95em; }
 .cp-many .cp-hero-name { font-size: .68em; }
+.cp-heroes-cards.cp-lots { display: grid; grid-template-columns: repeat(3, auto); row-gap: .3em; padding-top: .8em; }
+.cp-lots .cp-hero { width: 4.3em; }
+.cp-lots .cp-hero-pic { width: 3.5em; height: 3.5em; border-radius: .85em; }
 .cp-hero:active .cp-hero-pic { transform: translateY(.1em) scale(.95); }
 @media (hover: hover) { .cp-hero:not(.on):hover .cp-hero-pic { transform: translateY(-.12em); } .cp-hero:not(.on):hover img { filter: none; } }
 .cp-hero:focus-visible .cp-hero-pic, .cp-hero-opt:focus-visible { outline: .18em solid #fff; outline-offset: .14em; }
@@ -238,6 +241,10 @@
 .cp-row-hero { flex-direction: column; align-items: stretch; gap: .45em; }
 .cp-row-hero label { align-self: flex-start; }
 .cp-hero-seg { align-self: stretch; }
+.cp-hero-seg.cp-lots { justify-content: space-between; }
+.cp-lots .cp-hero-opt { flex: none; padding: .2em; gap: .35em; }
+.cp-lots .cp-hero-opt.on { padding-right: .7em; }
+.cp-lots .cp-hero-opt:not(.on) > span:last-child { display: none; }
 .cp-hero-opt { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: .45em; padding: .22em .7em .26em .3em; white-space: nowrap; }
 .cp-hero-mini { position: relative; flex: none; width: 2.1em; height: 2.1em; border-radius: 50%; overflow: hidden; box-sizing: border-box; border: .13em solid var(--ink); background: radial-gradient(circle at 50% 30%, #a9c8ff, #4a5fc4); }
 .cp-hero-mini img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
@@ -423,7 +430,7 @@
   .cp-pause .cp-card-body { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.8em; align-items: center; }
   .cp-pause .cp-row-main { grid-column: 1; grid-row: 1 / span 2; margin: 0; }
   .cp-pause .cp-row-foot { grid-column: 1; grid-row: 3 / span 2; margin: 0; }
-  .cp-pause .cp-row-hero { grid-column: 2; grid-row: auto; flex-direction: row; align-items: center; justify-content: space-between; gap: 1em; }
+  .cp-pause .cp-row-hero { grid-column: 2; grid-row: auto; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35em 1em; }
   .cp-pause .cp-row-hero label { white-space: nowrap; }
   .cp-pause .cp-hero-seg { align-self: auto; }
   .cp-hero-mini { width: 1.8em; height: 1.8em; }
@@ -463,6 +470,10 @@
   .cp-many .cp-hero-pic { width: 2.7em; height: 2.7em; border-radius: .75em; }
   .cp-many .cp-hero-name { font-size: .68em; }
   .cp-heroes-cards.cp-many { padding: .5em .5em .3em; gap: .35em; }
+  .cp-heroes-cards.cp-lots { display: flex; gap: .28em; padding: .55em .45em .25em; }
+  .cp-lots .cp-hero { width: 2.75em; }
+  .cp-lots .cp-hero-pic { width: 2.55em; height: 2.55em; border-radius: .7em; }
+  .cp-lots .cp-hero:not(.on) .cp-hero-name { visibility: hidden; }
   .cp-root:not(.cp-playing) .cp-rotate { bottom: calc(var(--sb) + .35em); }
   .cp-logo { width: min(37em, 92vw, 46vh); }
   .cp-title .cp-controls { flex-wrap: nowrap; gap: .4em; }

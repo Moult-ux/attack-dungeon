@@ -18,6 +18,12 @@ let rattleWas = false;
 let dingStep = 0, lastDing = -1, dingBurst = 0;
 let tingTrail = '', tingStep = 0, lastTing = -1;
 let lastHoot = -100;
+// Background music of La Cité Perchée (« Islands of the Sky », looped). Fetched once audio is unlocked, so it never
+// competes with the first load, then played from a blob: URL (Safari plays media from a service worker's cached
+// response badly: range requests; a blob is served whole and plays offline too).
+let musicUrl: string | null = null;
+let music: HTMLAudioElement | null = null;
+let musicLoading = false;
 /** Seconds between two coin « dings » at most (≤ 14 per second). */
 const DING_GAP = 1 / 14;
 
@@ -26,7 +32,36 @@ const DING_GAP = 1 / 14;
 window.addEventListener('cite:mute', (e) => {
   muted = !!(e as CustomEvent).detail;
   try { synth?.setMuted(muted); } catch { /* ignore */ }
+  syncMusic();
 });
+
+/** Play the music while the sound is on and the page is shown; pause it otherwise (no decoding for nothing). */
+function syncMusic(): void {
+  if (!music) return;
+  try {
+    const want = !muted && !document.hidden && ac !== null && ac.state !== 'closed';
+    if (want && music.paused) void music.play().catch(() => {});
+    else if (!want && !music.paused) music.pause();
+  } catch { /* ignore */ }
+}
+
+function loadMusic(): void {
+  if (!musicUrl || musicLoading || !ac || !synth) return;
+  musicLoading = true;
+  fetch(musicUrl)
+    .then((r) => { if (!r.ok) throw new Error(`music ${r.status}`); return r.blob(); })
+    .then((blob) => {
+      if (!ac || !synth) return;
+      const el = new Audio();
+      el.loop = true;
+      el.preload = 'auto';
+      el.src = URL.createObjectURL(blob);
+      synth.connectMusic(ac.createMediaElementSource(el));
+      music = el;
+      syncMusic();
+    })
+    .catch(() => { /* no music: the game plays on with its effects */ });
+}
 
 /** True when a sound can be scheduled right now. */
 const live = () => synth !== null && ac !== null && ac.state === 'running' && !muted;
@@ -42,6 +77,8 @@ function unlock(): void {
       synth.setMuted(muted);
     }
     if (ac.state !== 'running' && !document.hidden) void ac.resume().catch(() => {});
+    loadMusic();
+    syncMusic(); // iOS: play() only succeeds inside a gesture, so every gesture retries it
   } catch {
     failed = true;
     synth = null;
@@ -111,6 +148,8 @@ function treasureAmbience(ctx: GameContext): void {
 export const audioModule: GameModule = {
   init(ctx: GameContext) {
     const play = (fn: (s: Synth) => void) => { if (live()) try { fn(synth!); } catch { /* ignore */ } };
+    // the music is the floating city's; the zombie night keeps its crickets and its silence
+    if (ctx.world === 'cite') musicUrl = ctx.assets.url('audio/islands-of-the-sky.mp3');
 
     // --- unlock on the first real gesture (and keep trying: iOS can re-suspend the context)
     const onGesture = () => unlock();
@@ -126,6 +165,7 @@ export const audioModule: GameModule = {
         if (document.hidden) void ac.suspend().catch(() => {});
         else if (gestureActive() || ac.state === 'suspended') void ac.resume().catch(() => {});
       } catch { /* ignore */ }
+      syncMusic();
     });
 
     // --- game events

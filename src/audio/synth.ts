@@ -1,5 +1,5 @@
 /**
- * Every sound of the game, synthesised with WebAudio (no audio files): wind bed, crystal chimes on a rising
+ * Every sound effect of the game, synthesised with WebAudio (the one audio file is the music, see index.ts): wind bed, crystal chimes on a rising
  * pentatonic scale, glider whooshes, landings, updraft shimmer, finale fanfare and firework pops.
  * Works on any BaseAudioContext, so the same code can be rendered offline to check levels.
  */
@@ -114,6 +114,17 @@ export class Synth {
     this.master.gain.setTargetAtTime(muted ? 0 : this.volume, this.ac.currentTime, 0.05);
   }
   get isMuted(): boolean { return this.muted; }
+
+  /**
+   * The background music (an <audio> element routed through the context): straight into the master, after the
+   * limiter (it is mastered already, and must not make the effects pump), fading in over a few seconds.
+   */
+  connectMusic(node: AudioNode, level = 0.42): void {
+    const g = this.ac.createGain();
+    g.gain.value = 0;
+    node.connect(g).connect(this.master);
+    g.gain.setTargetAtTime(level, this.ac.currentTime, 1.5);
+  }
 
   /** Continuous layers. `wind` 0..1 overall strength, `glide` 0..1 airy hiss, `updraft` true inside a column. */
   setAmbience(wind: number, glide: number, updraft: boolean): void {
