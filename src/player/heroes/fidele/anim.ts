@@ -59,6 +59,11 @@ export class Animator {
   pointing = false;
   /** Squash & stretch impulses the animation wants this frame (cheer hops), to feed `HeroRig.kick`. */
   kick = 0;
+  /**
+   * Floating heroes (the ghosts): no steps at all. Moving is a glide (leaning into the way, arms trailing behind,
+   * a slow sway that ignores the speed), the air has no pedalling, a landing does not crouch, a cheer floats up.
+   */
+  floating = false;
 
   private readonly pose = {} as Record<State, Pose>;
   private readonly weight = {} as Record<State, number>;
@@ -164,6 +169,34 @@ export class Animator {
     void t;
   }
 
+  /** Floating heroes moving: one smooth glide, whatever the speed (no stride, no hip swing). */
+  private drift(p: Pose, k: number, t: number): void {
+    p.fill(0);
+    const r = smoothstep(k, 0.1, 1.1);
+    const sway = Math.sin(t * 1.5), roll = Math.sin(t * 0.9 + 0.7);
+    p[HIP_RX] = lerp(0.06, 0.2, r);
+    p[HIP_RZ] = 0.025 * roll;
+    p[SP_RX] = lerp(0.04, 0.12, r) + 0.015 * sway;
+    p[SP_RZ] = 0.02 * roll;
+    p[HD_RX] = -lerp(0.06, 0.24, r) - 0.015 * sway;
+    p[HD_RZ] = -0.02 * roll;
+    // arms float behind like sleeves in the wind, drifting a little out of step with each other
+    const wl = Math.sin(t * 1.7), wr = Math.sin(t * 1.7 + 1.9);
+    arm(p, ARM_L, -lerp(0.12, 0.55, r) + 0.05 * wl, lerp(0.2, 0.36, r) + 0.04 * wl, lerp(0.3, 0.22, r) + 0.06 * wr);
+    arm(p, ARM_R, -lerp(0.12, 0.55, r) + 0.05 * wr, lerp(0.2, 0.36, r) + 0.04 * wr, lerp(0.3, 0.22, r) + 0.06 * wl);
+  }
+
+  /** Floating heroes in the air: arms open a little, rising or sinking, no kicking legs. */
+  private hover(p: Pose, up: number, t: number): void {
+    p.fill(0);
+    const w = Math.sin(t * 2.1);
+    p[HIP_RX] = lerp(0.12, -0.04, up);
+    p[SP_RX] = lerp(0.08, -0.06, up);
+    p[HD_RX] = lerp(0.1, -0.16, up);
+    arm(p, ARM_L, lerp(-0.25, 0.1, up), lerp(0.75, 0.55, up) + 0.08 * w, 0.35);
+    arm(p, ARM_R, lerp(-0.25, 0.1, up), lerp(0.75, 0.55, up) - 0.08 * w, 0.35);
+  }
+
   private air(p: Pose, up: number, t: number): void {
     p.fill(0);
     const f = Math.sin(t * 13), g = Math.sin(t * 9);
@@ -267,7 +300,7 @@ export class Animator {
     if (f.gliding) { g.glide = 1; tau = 0.11; }
     else if (f.sliding && !f.dead) { g.slide = 1; tau = 0.12; }
     else if (airborne) { g.air = 1; tau = this.jumpTimer > 0 ? 0.05 : 0.09; }
-    else if (this.landTimer > 0.1) { g.land = 1; tau = 0.045; }
+    else if (this.landTimer > 0.1 && !this.floating) { g.land = 1; tau = 0.045; }
     else if (f.cheering && speed < 0.6) { g.cheer = 1; tau = 0.16; }
     else {
       const m = smoothstep(speed, 0.15, 1.5);
@@ -306,8 +339,12 @@ export class Animator {
 
     // ---------------------------------------------------------------- poses → blend
     if (w.idle > 0.001) this.idle(this.pose.idle, t, this.pointW, this.pointT);
-    if (w.move > 0.001) this.move(this.pose.move, this.runK, this.phase, t);
-    if (w.air > 0.001) this.air(this.pose.air, f.dead ? 0 : this.upness, t);
+    if (w.move > 0.001) {
+      if (this.floating) this.drift(this.pose.move, this.runK, t); else this.move(this.pose.move, this.runK, this.phase, t);
+    }
+    if (w.air > 0.001) {
+      if (this.floating) this.hover(this.pose.air, f.dead ? 0 : this.upness, t); else this.air(this.pose.air, f.dead ? 0 : this.upness, t);
+    }
     if (w.land > 0.001) this.land(this.pose.land, this.landPower);
     if (w.glide > 0.001) this.glide(this.pose.glide, t, f.inUpdraft, f.turnRate);
     if (w.slide > 0.001) this.slide(this.pose.slide, t);
@@ -317,6 +354,12 @@ export class Animator {
       if (ws <= 0.001) continue;
       const p = this.pose[s];
       for (let i = 0; i < CHANNELS; i++) o[i] += p[i] * ws;
+    }
+    if (this.floating) {
+      // no legs to stand on: nothing crouches or kicks (the cheer just floats up and down)
+      o[HIP_Y] = Math.max(0, o[HIP_Y]);
+      for (let i = LEG_L; i < LEG_R + 5; i++) o[i] = 0;
+      this.kick = 0;
     }
     this.combat(o, f, w.glide);
     this.apply(o);

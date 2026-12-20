@@ -367,6 +367,7 @@ class GhostHero implements HeroModel {
 
     // ---------------------------------------------------------------- animation; the grips go where the hands are
     this.anim = new Animator(bones);
+    this.anim.floating = true;
     this.anim.setGlidePose();
     this.model.updateMatrixWorld(true);
     const gripL = palmL.getWorldPosition(new THREE.Vector3()), gripR = palmR.getWorldPosition(new THREE.Vector3());
@@ -381,6 +382,7 @@ class GhostHero implements HeroModel {
     this.rig.setAnchor('footR', soleR);
   }
 
+  readonly floating = true;
   get gliderAmount(): number { return this.rig.gliderAmount; }
   get prewarm(): boolean { return this.rig.prewarm; }
   set prewarm(v: boolean) { this.rig.prewarm = v; }

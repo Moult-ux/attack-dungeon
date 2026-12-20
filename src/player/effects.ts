@@ -308,7 +308,7 @@ export class PlayerEffects {
     } else if (ctrl.justJumped) this.burst(p, 4, 1.6, 0.12);
     this.airJump = false;
     const speed = Math.hypot(ctrl.vel.x, ctrl.vel.z);
-    if (ctrl.grounded && speed > 5) {
+    if (ctrl.grounded && speed > 5 && !hero.floating) {
       this.runDust -= dt;
       if (this.runDust <= 0) {
         this.runDust = 0.16 + Math.random() * 0.08;
