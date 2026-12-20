@@ -1,4 +1,5 @@
 import type { GameContext } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
 import { inputBridge } from './bridge';
 import { glideIcon, jumpIcon, weaponIcon } from '../ui/icons';
 import './touch.css';
@@ -27,7 +28,7 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
        <span class="cp-jump-ico a">${jumpIcon}</span><span class="cp-jump-ico b">${glideIcon}</span>
        <span class="cp-jump-label">Sauter</span>
      </button>`;
-  const zombies = ctx.world === 'zombies';
+  const zombies = isZombieWorld(ctx.world);
   if (zombies) {
     layer.classList.add('cp-touch-zombies');
     layer.insertAdjacentHTML('beforeend',

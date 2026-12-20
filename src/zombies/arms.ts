@@ -12,6 +12,7 @@ import { type BvhCollisionWorld, createRayHit } from '../physics';
 import { combat } from '../player/combat';
 import { ATTACK_TIME } from '../player/heroes/types';
 import type { WeaponModels } from '../player/weapon';
+import type { Barrels } from './barrels';
 import type { ZombieFx } from './fx';
 import type { Horde, Zombie } from './horde';
 import { WEAPON_TUNING } from './tuning';
@@ -44,6 +45,8 @@ export class Arsenal {
   private readonly s = new THREE.Vector3(1, 1, 1);
   private readonly up = new THREE.Vector3(0, 1, 0);
   private punchSide = false;
+  /** The arena's explosive barrels: every blow and every projectile may light them. */
+  barrels: Barrels | null = null;
   /** Called for every blow that lands (index.ts emits `zombie:hit`). */
   onHit: (z: Zombie, weapon: WeaponKey, defeated: boolean) => void = () => {};
   /** Projectile sounds (impact of a bolt, burst of a fireball). */
@@ -166,6 +169,7 @@ export class Arsenal {
       const defeated = this.horde.strike(z, w.damage, dx || Math.sin(yaw), dz || Math.cos(yaw), w.knock, w.hop);
       this.onHit(z, weapon, defeated);
     }
+    this.barrels?.melee(p.x, p.y, p.z, yaw, w.reach!, w.arc!);
   }
 
   private stepShots(dt: number): void {
@@ -199,6 +203,15 @@ export class Arsenal {
         const r = z.k.radius * z.k.broad + 0.25, hh = 0.95 * z.k.scale;
         if (px * px + pz * pz > r * r || Math.abs(py) > hh) continue;
         victim = z; vd = Math.max(0, along);
+      }
+      // a barrel along the step: the shot stops there (and lights it)
+      if (this.barrels) {
+        const bd = this.barrels.ray(this.a, this.b, victim ? vd : step);
+        if (bd >= 0) {
+          s.x += this.b.x * bd; s.y += this.b.y * bd; s.z += this.b.z * bd;
+          this.impact(s, null);
+          continue;
+        }
       }
       // the world along the step
       let wall = false;

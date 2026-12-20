@@ -8,7 +8,9 @@
  *  - the weapon bar (bottom centre; above the buttons on phones): owned weapons lit, unknown ones « ? », the one in
  *    hand raised with its readiness gauge; a tap / click takes a weapon in hand;
  *  - the cache hint: an arrow toward the nearest weapon not found yet (+ its riddle during the calm);
- *  - a red vignette flash when hurt.
+ *  - a red vignette flash when hurt;
+ *  - « L'Arène du Cimetière »: endless waves (« Vague 7 », no « / n »), the giant's health bar under the wave plate,
+ *    banners « Le Géant arrive ! » and « Une caisse tombe du ciel ! », the hint arrow toward a fallen crate.
  * Nothing here allocates per frame: text and classes are written only when a shown value changes.
  */
 import * as THREE from 'three/webgpu';
@@ -41,6 +43,7 @@ export function createZombieHud(ctx: GameContext): ZombieHud {
        <div class="cz-wave-main"></div>
        <div class="cz-wave-sub"><span class="cz-wave-ico"></span><span class="cz-wave-text"></span></div>
      </div>
+     <div class="cz-boss" aria-hidden="true"><span class="cz-boss-name">Le Géant</span><span class="cz-boss-bar"><i class="cz-boss-fill"></i></span></div>
      <div class="cz-cache"><span class="cz-cache-arrow">${arrowSvg}</span><span class="cz-cache-text"></span><b class="cz-cache-dist"></b></div>
      <div class="cz-weapons" role="toolbar" aria-label="Armes">
        <kbd class="cp-key cz-pad cz-pad-l">LB</kbd><div class="cz-slots"></div><kbd class="cp-key cz-pad cz-pad-r">RB</kbd>
@@ -61,6 +64,9 @@ export function createZombieHud(ctx: GameContext): ZombieHud {
   const slotsEl = el.querySelector('.cz-slots') as HTMLElement;
   const bannerEl = el.querySelector('.cz-banner') as HTMLElement;
   const hurtEl = el.querySelector('.cz-hurt') as HTMLElement;
+  const bossEl = el.querySelector('.cz-boss') as HTMLElement;
+  const bossFill = el.querySelector('.cz-boss-fill') as HTMLElement;
+  const bossName = el.querySelector('.cz-boss-name') as HTMLElement;
   const canAnimate = typeof el.animate === 'function';
 
   // ---------------------------------------------------------------- hearts
@@ -115,11 +121,12 @@ export function createZombieHud(ctx: GameContext): ZombieHud {
       waveIco.innerHTML = z.stage === 'vague' ? zombieIcon : z.stage === 'calme' ? hourglassIcon : sunIcon;
     }
     let alert = false;
+    const of = (n: number) => (z.waves > 0 ? `Vague ${n} / ${z.waves}` : `Vague ${n}`);
     if (z.stage === 'vague') {
-      waveMain.textContent = `Vague ${z.wave} / ${z.waves}`;
+      waveMain.textContent = of(z.wave);
       waveText.textContent = z.left <= 0 ? 'Vague terminée !' : z.left === 1 ? 'Plus qu’un zombie !' : `${z.left} zombies`;
     } else if (z.stage === 'calme') {
-      waveMain.textContent = `Vague ${Math.min(z.wave + 1, z.waves)} / ${z.waves}`;
+      waveMain.textContent = of(z.waves > 0 ? Math.min(z.wave + 1, z.waves) : z.wave + 1);
       alert = sec <= 3;
       waveText.textContent = alert ? 'Prépare-toi !' : `${z.wave === 0 ? 'Première' : 'Prochaine'} vague dans ${sec} s`;
     } else {
@@ -203,6 +210,22 @@ export function createZombieHud(ctx: GameContext): ZombieHud {
     if (Math.abs(deg - hintDeg) >= 2) { hintDeg = deg; cacheArrow.style.transform = `rotate(${deg}deg)`; }
   }
 
+  // ---------------------------------------------------------------- the giant's health bar (the arena)
+  let bossShown = false, bossK = -1, bossTwo = false;
+  function setBoss(z: ZombieGameState): void {
+    const b = z.boss;
+    const show = !!b && ctx.game.phase === 'playing';
+    if (show !== bossShown) { bossShown = show; bossEl.classList.toggle('show', show); }
+    if (!b) return;
+    const k = Math.max(0, Math.min(1, b.hp / b.max));
+    if (Math.abs(k - bossK) > 0.004) {
+      if (k < bossK && canAnimate) bossEl.animate([{ transform: 'translateX(-50%) scale(1.06)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 160 });
+      bossK = k; bossFill.style.transform = `scaleX(${k.toFixed(3)})`;
+    }
+    const two = z.wave >= 20 && z.wave % 5 === 0; // two giants from wave 20 (tuning.ts ARENA.twoGiants)
+    if (two !== bossTwo) { bossTwo = two; bossName.textContent = two ? 'Les Géants' : 'Le Géant'; }
+  }
+
   // ---------------------------------------------------------------- banners (one at a time, queued)
   type Banner = { title: string; fill: string; sub: string; icon: string; ms: number; cls: string };
   const queue: Banner[] = [];
@@ -231,13 +254,15 @@ export function createZombieHud(ctx: GameContext): ZombieHud {
   const banner = (title: string, fill: string, sub = '', icon = '', ms = 2200, cls = '') => { queue.push({ title, fill, sub, icon, ms, cls }); pump(); };
 
   ctx.events.on('zombies:wave', (e) => {
-    if (e.wave >= e.waves) banner('Dernière vague !', 'url(#cz-red)', `${e.count} zombies arrivent…`, '', 2400, 'cz-b-last');
+    if (e.waves > 0 && e.wave >= e.waves) banner('Dernière vague !', 'url(#cz-red)', `${e.count} zombies arrivent…`, '', 2400, 'cz-b-last');
     else banner(`Vague ${e.wave} !`, 'url(#cp-gold)', `${e.count} zombies arrivent…`, '', 2000, 'cz-b-wave');
   });
   ctx.events.on('zombies:cleared', (e) => {
     if (e.next === null) return; // the last wave: dawn has its own banner
     banner('Vague terminée !', 'url(#cz-mint)', `Prochaine vague dans ${Math.round(e.next)} s`, '', 2200, 'cz-b-clear');
   });
+  ctx.events.on('zombies:giant', () => banner('Le Géant arrive !', 'url(#cz-red)', 'Saute quand il frappe le sol !', zombieIcon, 2600, 'cz-b-last'));
+  ctx.events.on('zombies:crate', (e) => banner('Une caisse tombe !', 'url(#cp-gold)', 'Il y a une arme dedans…', weaponIcon(e.weapon), 2200, 'cz-b-weapon'));
   ctx.events.on('zombies:won', () => banner('L’aube se lève !', 'url(#cz-dawn)', 'Les zombies s’enfuient !', sunIcon, 2600, 'cz-b-dawn'));
   ctx.events.on('weapon:found', (e) => {
     banner(foundTitle(e.key), 'url(#cp-gold)', weaponInfo(e.key).description, weaponIcon(e.key), 2600, 'cz-b-weapon');
@@ -258,10 +283,12 @@ export function createZombieHud(ctx: GameContext): ZombieHud {
       setWave(z);
       setWeapons(z);
       setHint(z, active);
+      setBoss(z);
       const low = z.hearts === 1 && ctx.game.phase === 'playing';
       if (low !== el.classList.contains('cz-low')) el.classList.toggle('cz-low', low);
     },
     reset() {
+      bossShown = false; bossK = -1; bossEl.classList.remove('show');
       shownHearts = -1; shownMax = -1; wStage = ''; shownWeapon = ''; shownReady = -1; hintId = ''; hintDist = -1;
       for (let i = 0; i < slotKeys.length; i++) slotKeys[i] = undefined;
       queue.length = 0;

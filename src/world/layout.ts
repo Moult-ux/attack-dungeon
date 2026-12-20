@@ -4,6 +4,7 @@
  * Render meshes, colliders, vegetation and water all sample these same functions so they always agree.
  */
 import type { Bridge, Island, LevelData } from '../core/level';
+import { ARENA_FENCE_RADIUS, ARENA_GATE_ANGLES } from '../core/level-arene';
 import { clamp, hashString, makeAngularNoise, mulberry32, smooth, vnoise3 } from './util';
 
 // ---------------------------------------------------------------- bridges
@@ -73,6 +74,17 @@ export interface IslandShape {
   depth: number;
 }
 
+/**
+ * « L'Arène des Zombies »: the flagstone paths from the central dais to the gates of the fence (polylines in world xz).
+ * Straight, except the one toward 0° which bends around the inner grave on that axis. Shared with city/arene.ts.
+ */
+export function arenaPaths(I: { x: number; z: number }, fenceR: number, gates: readonly number[]): [number, number][][] {
+  const P = (deg: number, r: number): [number, number] => [I.x + Math.cos((deg * Math.PI) / 180) * r, I.z + Math.sin((deg * Math.PI) / 180) * r];
+  return gates.map((g) => (((g % 360) + 360) % 360 === 0
+    ? [P(g, 3.6), P(g - 14, 9.5), P(g - 11, 14.2), P(g, 17.5), P(g, fenceR)]
+    : [P(g, 3.6), P(g, fenceR)]));
+}
+
 function distToSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
   const vx = bx - ax, vz = bz - az, wx = px - ax, wz = pz - az;
   const t = clamp((wx * vx + wz * vz) / (vx * vx + vz * vz || 1), 0, 1);
@@ -103,7 +115,8 @@ export function createLayout(level: LevelData): WorldLayout {
     const poolC = spec ? def.flatRadius + spec.r * 0.85 : 0;
     const promW = spec ? (spec.r * 1.7) / poolC : 1;
     const baseRim = floating ? def.radius : def.radius * 0.96;
-    const amp = floating ? 0.1 : 0.085;
+    // the arena is a round island (its fence ring runs close to the rim)
+    const amp = floating ? 0.1 : def.theme === 'arene' ? 0.03 : 0.085;
 
     const angDiff = (a: number, b: number) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
     const rim = (a: number) => {
@@ -174,7 +187,10 @@ export function createLayout(level: LevelData): WorldLayout {
     // « La Nuit des Zombies »: the hamlet's cobbled square and its lane to the watchtower, the soft earth of the graves,
     // the furrows of the pumpkin patch, the flagstones of the ruined chapel
     const zl = level.zombies;
-    const night = !!zl && (def.theme === 'hameau' || def.theme === 'cimetiere' || def.theme === 'potager' || def.theme === 'chapelle');
+    const night = !!zl && (def.theme === 'hameau' || def.theme === 'cimetiere' || def.theme === 'potager' || def.theme === 'chapelle' || def.theme === 'arene');
+    // « L'Arène des Zombies »: flagstones around the dais and along the paths to the gates, a gravel strip at the foot
+    // of the fence, soft earth on every grave a zombie rises from, a few trodden patches
+    const arena = def.theme === 'arene' && zl ? { paths: arenaPaths(def, ARENA_FENCE_RADIUS, ARENA_GATE_ANGLES) } : null;
     const nightMasks = (x: number, z: number, r: number, a: number, cobble: number, dirt: number) => {
       if (def.theme === 'hameau') {
         const pr = 8.6 + 0.9 * patchNoise(a);
@@ -183,6 +199,19 @@ export function createLayout(level: LevelData): WorldLayout {
         const towerLane = distToSegment(x, z, def.x, def.z, t.base[0], t.base[2]);
         cobble = Math.max(cobble, smooth(1.9, 1.0, towerLane) * smooth(t.radius + 0.4, t.radius + 1.4, Math.hypot(x - t.base[0], z - t.base[2])));
         dirt *= smooth(pr - 0.6, pr + 0.8, r); // the square is paved, not trodden
+      } else if (arena && zl) {
+        const t = level.tower;
+        const dr = Math.hypot(x - t.base[0], z - t.base[2]);
+        const pr = t.platformRadius + 2.1 + 0.5 * patchNoise(a * 2);
+        cobble = smooth(pr + 0.5, pr - 0.5, dr);
+        let dp = Infinity;
+        for (const p of arena.paths) for (let i = 0; i < p.length - 1; i++) dp = Math.min(dp, distToSegment(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]));
+        cobble = Math.max(cobble, smooth(1.25, 0.8, dp + 0.2 * patchNoise(a * 9 + r)));
+        dirt = 0.55 * smooth(0.6, 0.78, vnoise3(x * 0.11, z * 0.11, 1.7, seed)) * smooth(pr, pr + 1.5, dr);
+        dirt = Math.max(dirt, 0.7 * smooth(2.2, 1.3, dp)); // worn edges of the paths
+        const fr = ARENA_FENCE_RADIUS;
+        cobble = Math.max(cobble, 0.85 * smooth(1.0, 0.55, Math.abs(r - fr) + 0.15 * patchNoise(a * 5)));
+        for (const sp of zl.spawns) if (sp.island === def.id) dirt = Math.max(dirt, smooth(1.4, 0.75, Math.hypot(x - sp.position[0], z - sp.position[2])));
       } else if (def.theme === 'cimetiere' && zl) {
         // a soft-earth patch at every grave a zombie rises from, and the path from the gate to the crypt
         for (const sp of zl.spawns) if (sp.island === def.id) dirt = Math.max(dirt, smooth(1.35, 0.7, Math.hypot(x - sp.position[0], z - sp.position[2])));

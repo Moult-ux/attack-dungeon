@@ -1,4 +1,6 @@
 import type { GameContext } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
+import { DIFFICULTIES } from '../core/arena-prefs';
 import { button, formatTime, h } from './dom';
 import { controlChips, type Device } from './controls';
 import { createHeroPicker } from './heroes';
@@ -12,7 +14,7 @@ const NUMBERS = ['Zéro', 'Un', 'Deux', 'Trois', 'Quatre', 'Cinq', 'Six', 'Sept'
  * The game logo: two lines of SVG lettering (fixed widths via textLength), a crystal and two cloud puffs.
  * In « La Nuit des Zombies »: « LA NUIT DES / ZOMBIES » in lilac and mint, night clouds and two little bats.
  */
-function logoSvg(zombies = false): string {
+function logoSvg(zombies = false, arena = false): string {
   const line = (cls: string, text: string, x: number, y: number, size: number, len: number, sw: number, fill: string, ext: number) => {
     const t = (c: string, extra: string) =>
       `<text class="${c}" x="${x}" y="${y}" font-size="${size}" textLength="${len}" lengthAdjust="spacingAndGlyphs"${extra}>${text}</text>`;
@@ -26,10 +28,10 @@ function logoSvg(zombies = false): string {
   if (zombies) {
     const bat = (x: number, y: number, s: number) =>
       `<path class="cp-logo-bat" transform="translate(${x} ${y}) scale(${s})" d="M0 4Q-6-6-18-6Q-12 0-14 8Q-8 4-4 10Q-2 6 0 8Q2 6 4 10Q8 4 14 8Q12 0 18-6Q6-6 0 4Z" fill="#2a1d55" stroke="#120f38" stroke-width="2" stroke-linejoin="round"/>`;
-    return `<svg class="cp-logo-svg cp-logo-zombies" viewBox="0 0 660 310" role="img" aria-label="La Nuit des Zombies">
+    return `<svg class="cp-logo-svg cp-logo-zombies" viewBox="0 0 660 310" role="img" aria-label="${arena ? 'L’Arène du Cimetière' : 'La Nuit des Zombies'}">
     <g transform="rotate(-4 330 160)">
-      ${line('cp-logo-l1', 'LA NUIT DES', 118, 96, 84, 380, 20, 'url(#cz-lilac)', 7)}
-      ${line('cp-logo-l2', 'ZOMBIES', 54, 238, 150, 560, 30, 'url(#cz-mint)', 12)}
+      ${arena ? line('cp-logo-l1', 'L’ARÈNE DU', 128, 96, 84, 360, 20, 'url(#cz-lilac)', 7) : line('cp-logo-l1', 'LA NUIT DES', 118, 96, 84, 380, 20, 'url(#cz-lilac)', 7)}
+      ${arena ? line('cp-logo-l2', 'CIMETIÈRE', 40, 238, 140, 590, 30, 'url(#cz-mint)', 12) : line('cp-logo-l2', 'ZOMBIES', 54, 238, 150, 560, 30, 'url(#cz-mint)', 12)}
       ${cloud(86, 252, 0.92)}${cloud(590, 246, 0.78, true)}
       ${bat(70, 70, 1.6)}${bat(560, 140, 1.1)}
     </g>
@@ -55,30 +57,57 @@ export function createTitle(ctx: GameContext, onPlay: () => void): TitleScreen {
   const el = h('div', 'cp-title');
   const n = ctx.game.total;
   const count = NUMBERS[n] ?? String(n);
-  const zombies = ctx.world === 'zombies';
+  const zombies = isZombieWorld(ctx.world), arena = ctx.world === 'arene';
   const waves = ctx.zombies?.waves ?? 5;
-  const ribbon = zombies ? `Survis à ${NUMBERS[waves]?.toLowerCase() ?? waves} vagues de zombies jusqu’à l’aube !` : `${count} cristaux dorment au-dessus des nuages…`;
+  const ribbon = arena ? 'Des vagues de zombies sans fin : tiens le plus longtemps possible !' : zombies ? `Survis à ${NUMBERS[waves]?.toLowerCase() ?? waves} vagues de zombies jusqu’à l’aube !` : `${count} cristaux dorment au-dessus des nuages…`;
   const badge = zombies ? `<div class="cp-logo-gem cp-logo-moon">${moonIcon}${sparkle('s1')}${sparkle('s2')}${sparkle('s3')}</div>` : `<div class="cp-logo-gem">${gem()}${sparkle('s1')}${sparkle('s2')}${sparkle('s3')}</div>`;
   el.innerHTML =
     `<div class="cp-title-shade"></div>
      <div class="cp-title-top">
        <div class="cp-logo">
          <div class="cp-logo-burst"></div>
-         ${logoSvg(zombies)}
+         ${logoSvg(zombies, arena)}
          ${badge}
        </div>
        <div class="cp-ribbon"><span>${ribbon}</span></div>
      </div>
      <div class="cp-title-bottom">
+       ${arena ? '<div class="cz-diff" role="radiogroup" aria-label="Difficulté"></div>' : ''}
        <div class="cp-play-slot"></div>
        <div class="cp-controls"></div>
      </div>
      <div class="cp-title-tools"></div>
      ${prefs.best !== null && !zombies ? `<div class="cp-title-best">${starIcon}<span>Ton record <b>${formatTime(prefs.best, true)}</b></span></div>` : ''}
+     ${arena ? '<div class="cp-title-best cz-title-record"></div>' : ''}
      <div class="cp-credit">Modèles 3D : Kay Lousberg (CC0)</div>`;
 
   const play = button('cp-btn cp-btn-play', `<span class="cp-btn-shine"></span>${playIcon}<span>Jouer</span>`, () => onPlay());
   el.querySelector('.cp-play-slot')!.appendChild(play);
+
+  // ---- the arena: difficulty (three buttons above « Jouer ») and the record at that difficulty
+  if (arena) {
+    const group = el.querySelector('.cz-diff') as HTMLElement, rec = el.querySelector('.cz-title-record') as HTMLElement;
+    const showRecord = () => {
+      const r = ctx.zombies?.record ?? 0;
+      rec.innerHTML = `${starIcon}<span>${r > 0 ? `Ton record : vague <b>${r}</b>` : 'Pas encore de record'}</span>`;
+    };
+    const opts = DIFFICULTIES.map((d) => {
+      const b = button(`cz-diff-opt cz-diff-${d.key}`, `<span>${d.name}</span>`, () => {
+        ctx.zombies?.setDifficulty(d.key);
+        sync();
+      }, `${d.name} : ${d.line}`);
+      b.dataset.key = d.key;
+      b.setAttribute('role', 'radio');
+      group.appendChild(b);
+      return b;
+    });
+    const sync = () => {
+      const cur = ctx.zombies?.difficulty ?? 'normal';
+      for (const b of opts) { const on = b.dataset.key === cur; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
+      showRecord();
+    };
+    sync();
+  }
 
   const tools = el.querySelector('.cp-title-tools')!;
   const sound = button('cp-round', '', () => { setMuted(!prefs.muted); syncMute(); }, 'Son');

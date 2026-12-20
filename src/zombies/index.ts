@@ -40,7 +40,8 @@
  *   engine / ctx          the horde simulation and the game context (tests)
  */
 import * as THREE from 'three/webgpu';
-import type { GameContext, GameModule, WeaponKey, ZombieGameState, ZombieKind } from '../core/types';
+import type { ArenaDifficulty, GameContext, GameModule, WeaponKey, ZombieGameState, ZombieKind } from '../core/types';
+import { getDifficulty, getRecord, setDifficulty as storeDifficulty, submitRecord } from '../core/arena-prefs';
 import type { ZombieSpawn } from '../core/level';
 import { WEAPONS } from '../core/weapons';
 import { Circles, Pillars } from '../game/auras';
@@ -49,13 +50,14 @@ import { zsfx } from '../audio';
 import { combat } from '../player/combat';
 import { loadWeaponModels, type WeaponModels } from '../player/weapon';
 import { Arsenal } from './arms';
+import { Barrels } from './barrels';
 import { ZombieFx } from './fx';
 import { Horde, type HeroInfo, type Zombie } from './horde';
 import { ZombieLook } from './look';
 import { Props } from './props';
-import { KINDS, NIGHT, WAVES, WEAPON_TUNING } from './tuning';
+import { ARENA, DIFFICULTY, KINDS, NIGHT, WAVES, WEAPON_TUNING, arenaWave, giantHp, type WaveSpec } from './tuning';
 
-const KIND_INDEX: Record<ZombieKind, number> = { normal: 0, rapide: 1, costaud: 2 };
+const KIND_INDEX: Record<ZombieKind, number> = { normal: 0, rapide: 1, costaud: 2, sauteur: 1, geant: 2 };
 const RIM_NIGHT = new THREE.Color(0.5, 0.62, 1.0), RIM_DAWN = new THREE.Color(1.0, 0.68, 0.5);
 
 let ctxRef: GameContext;
@@ -64,7 +66,20 @@ let fx: ZombieFx;
 let horde: Horde;
 let arsenal: Arsenal;
 let props: Props;
+let barrels: Barrels;
 let models: WeaponModels | null = null;
+
+// ---------------------------------------------------------------- the two modes
+/** « L'Arène du Cimetière »: endless waves, giants, crates, barrels, difficulty and record (docs/design/arene.md). */
+let arena = false;
+let difficulty: ArenaDifficulty = 'normal';
+/** What differs between La Nuit des Zombies and the arena. `waves` 0 = endless. */
+const R = { waves: NIGHT.waves as number, maxHearts: NIGHT.maxHearts as number, firstCalm: NIGHT.firstCalm as number, calm: NIGHT.calm as number };
+function configure(): void {
+  if (!arena) return;
+  R.waves = 0; R.firstCalm = ARENA.firstCalm; R.calm = ARENA.calm;
+  R.maxHearts = DIFFICULTY[difficulty].hearts;
+}
 
 // ---------------------------------------------------------------- the night
 const S = {
@@ -111,20 +126,30 @@ const left = () => horde.alive + S.queue.length;
 function startCalm(ctx: GameContext, seconds: number): void {
   S.stage = 'calme';
   S.countdown = seconds;
-  void ctx;
+  if (!arena) return;
+  // the arena: barrels back, and maybe a crate falling from the sky with the next weapon
+  barrels.refill();
+  for (const r of props.racks) {
+    if (r.cache.wave !== S.wave + 1 || !r.hidden) continue;
+    props.drop(r);
+    ctx.events.emit('zombies:crate', { weapon: r.cache.weapon, position: new THREE.Vector3(...r.cache.position) });
+  }
 }
 
 function startWave(ctx: GameContext, n: number): void {
   S.wave = n; S.stage = 'vague'; S.countdown = 0;
-  const w = WAVES[n - 1];
-  // normals and rapides mixed; the costauds come in the second half of the wave
-  const early = shuffle([...Array(w.normal).fill('normal'), ...Array(w.rapide).fill('rapide')] as ZombieKind[]);
+  const w: WaveSpec = arena ? arenaWave(n, difficulty) : WAVES[n - 1];
+  // normals, rapides and sauteurs mixed; the costauds come in the second half of the wave; a giant comes third
+  const early = shuffle([...Array(w.normal).fill('normal'), ...Array(w.rapide).fill('rapide'), ...Array(w.sauteur).fill('sauteur')] as ZombieKind[]);
   const cut = Math.ceil(early.length * 0.4);
   const late = shuffle([...early.splice(cut), ...Array(w.costaud).fill('costaud')] as ZombieKind[]);
-  S.queue = S.noSpawn ? [] : [...early, ...late];
+  const queue = [...early, ...late];
+  for (let g = 0; g < w.geant; g++) queue.splice(Math.min(queue.length, 2 + g * 6), 0, 'geant');
+  S.queue = S.noSpawn ? [] : queue;
   S.spawnIn = 0.6;
+  if (arena) horde.speedScale = DIFFICULTY[difficulty].speed * Math.min(ARENA.speedCap, 1 + ARENA.speedPerWave * (n - 1));
   props.refillPotions();
-  ctx.events.emit('zombies:wave', { wave: n, waves: NIGHT.waves, count: S.queue.length });
+  ctx.events.emit('zombies:wave', { wave: n, waves: R.waves, count: S.queue.length });
 }
 
 /** Pick a spawn point: never within 8 m of the hero, preferably on its island and the neighbouring ones. */
@@ -154,19 +179,38 @@ function pickSpawn(ctx: GameContext): ZombieSpawn | null {
   return null;
 }
 
+/** Where a giant lands: a free spot of the floor 6–13 m from the centre, at least 8 m from the hero, clear of barrels. */
+function skySpot(ctx: GameContext): ZombieSpawn {
+  const isl = ctx.level.islands[0], p = ctx.player.position;
+  let best: [number, number] = [isl.x, isl.z], bd = -1;
+  for (let i = 0; i < 24; i++) {
+    const a = Math.random() * Math.PI * 2, r = 6 + Math.random() * 7;
+    const x = isl.x + Math.cos(a) * r, z = isl.z + Math.sin(a) * r;
+    let d = Math.hypot(x - p.x, z - p.z);
+    for (const b of ctx.level.zombies?.barrels ?? []) if (Math.hypot(b[0] - x, b[2] - z) < 2.5) d = 0;
+    if (d > bd) { bd = d; best = [x, z]; }
+    if (d > 10) break;
+  }
+  const [x, z] = best;
+  return { id: 'ciel', kind: 'ciel', island: isl.id, position: [x, isl.topY, z], yaw: Math.atan2(p.x - x, p.z - z) };
+}
+
 function spawnTick(ctx: GameContext, dt: number): void {
   if (S.queue.length === 0 || horde.frozen) return;
   S.spawnIn -= dt;
   if (S.spawnIn > 0 || horde.alive >= maxAlive(ctx)) return;
-  const sp = pickSpawn(ctx);
+  const giant = S.queue[0] === 'geant';
+  const sp = giant ? skySpot(ctx) : pickSpawn(ctx);
   if (!sp) { S.spawnIn = 0.5; return; }
   const kind = S.queue.shift()!;
-  const z = horde.spawn(kind, sp);
+  const z = horde.spawn(kind, sp, false, giant ? giantHp(S.wave, difficulty) : undefined);
   if (!z) { S.queue.unshift(kind); S.spawnIn = 0.5; return; }
-  recent.set(sp.id, ctx.elapsed);
+  if (giant) ctx.events.emit('zombies:giant', { wave: S.wave });
+  else recent.set(sp.id, ctx.elapsed);
   const [a, b] = NIGHT.spawnGap;
   // the gap shortens as the night goes on
-  S.spawnIn = (a + Math.random() * (b - a)) * (1 - 0.08 * (S.wave - 1));
+  const shorten = arena ? Math.max(ARENA.gapFloor, 1 - 0.05 * (S.wave - 1)) : 1 - 0.08 * (S.wave - 1);
+  S.spawnIn = (a + Math.random() * (b - a)) * shorten * (giant ? 2.2 : 1);
 }
 
 function hurt(ctx: GameContext, amount: number, from: Zombie | null): void {
@@ -180,14 +224,14 @@ function hurt(ctx: GameContext, amount: number, from: Zombie | null): void {
     combat.knock(p.x - from.x, p.z - from.z, NIGHT.knock.speed * s, NIGHT.knock.hop * Math.min(1.3, s));
     fx.hit(p.x, p.y + 1.1, p.z, p.x - from.x, p.z - from.z, false);
   }
-  ctx.events.emit('player:hurt', { hearts: S.hearts, maxHearts: NIGHT.maxHearts, position: p.clone() });
+  ctx.events.emit('player:hurt', { hearts: S.hearts, maxHearts: R.maxHearts, position: p.clone() });
   if (S.hearts === 0) lose(ctx);
 }
 
 function heal(ctx: GameContext, amount: number): boolean {
-  if (S.hearts >= NIGHT.maxHearts) return false;
-  S.hearts = Math.min(NIGHT.maxHearts, S.hearts + amount);
-  ctx.events.emit('player:heal', { hearts: S.hearts, maxHearts: NIGHT.maxHearts, position: ctx.player.position.clone() });
+  if (S.hearts >= R.maxHearts) return false;
+  S.hearts = Math.min(R.maxHearts, S.hearts + amount);
+  ctx.events.emit('player:heal', { hearts: S.hearts, maxHearts: R.maxHearts, position: ctx.player.position.clone() });
   return true;
 }
 
@@ -198,6 +242,12 @@ function lose(ctx: GameContext): void {
   combat.blink = false;
   horde.cheer();
   S.queue = [];
+  if (arena) {
+    const reached = Math.max(1, S.wave), best = getRecord(difficulty);
+    const newRecord = submitRecord(difficulty, reached);
+    ctx.events.emit('zombies:lost', { wave: reached, defeated: S.defeated, time: ctx.game.runTime, best, newRecord });
+    return;
+  }
   ctx.events.emit('zombies:lost', { wave: S.wave, defeated: S.defeated, time: ctx.game.runTime });
 }
 
@@ -216,10 +266,11 @@ function win(ctx: GameContext): void {
 function waveCleared(ctx: GameContext): void {
   const n = S.wave;
   ctx.economy.addCoins(NIGHT.coins.wave, 'zombie', ctx.player.position.clone());
-  ctx.env.timeOfDayTarget = NIGHT.todAfterWave[n];
-  const last = n >= NIGHT.waves;
-  ctx.events.emit('zombies:cleared', { wave: n, waves: NIGHT.waves, next: last ? null : NIGHT.calm });
-  if (last) win(ctx); else startCalm(ctx, NIGHT.calm);
+  // the arena never ends and it stays night
+  if (!arena) ctx.env.timeOfDayTarget = NIGHT.todAfterWave[n];
+  const last = R.waves > 0 && n >= R.waves;
+  ctx.events.emit('zombies:cleared', { wave: n, waves: R.waves, next: last ? null : R.calm });
+  if (last) win(ctx); else startCalm(ctx, R.calm);
 }
 
 function owns(key: WeaponKey): boolean { return S.weapons.includes(key); }
@@ -242,12 +293,14 @@ function giveWeapon(ctx: GameContext, key: WeaponKey, cache: string, position: T
 }
 
 function restart(ctx: GameContext): void {
-  horde.clear(); fx.coins.clear(); arsenal.reset(); props.reset();
-  S.wave = 0; S.hearts = NIGHT.maxHearts; S.defeated = 0;
+  horde.clear(); fx.coins.clear(); arsenal.reset(); props.reset(); barrels.refill();
+  configure();
+  horde.speedScale = 1;
+  S.wave = 0; S.hearts = R.maxHearts; S.defeated = 0;
   S.weapons = ['poings']; S.weapon = 'poings'; S.caches.clear();
   S.queue = []; S.invincible = NIGHT.invincible; S.buffered = 0;
   combat.blink = false;
-  startCalm(ctx, NIGHT.firstCalm);
+  startCalm(ctx, R.firstCalm);
   ctx.env.timeOfDayTarget = 1;
   ctx.game.phase = 'playing';
   ctx.game.runTime = 0;
@@ -278,7 +331,7 @@ function updateHint(ctx: GameContext): void {
   const p = ctx.player.position;
   let best: (typeof props.racks)[number] | null = null, bd = Infinity;
   for (const r of props.racks) {
-    if (r.taken) continue;
+    if (!props.available(r)) continue;
     const d = Math.hypot(r.cache.position[0] - p.x, r.cache.position[2] - p.z);
     if (d < bd) { bd = d; best = r; }
   }
@@ -294,7 +347,7 @@ function pickups(ctx: GameContext): void {
   const p = ctx.player.position;
   if (ctx.player.object === null) return;
   for (const r of props.racks) {
-    if (r.taken) continue;
+    if (!props.available(r)) continue;
     const [x, y, z] = r.cache.position;
     // pickup sphere around position + 0.8 m, from the hero's chest (feet + 0.9)
     if (Math.hypot(x - p.x, y + 0.8 - (p.y + 0.9), z - p.z) > r.cache.radius + 0.4) continue;
@@ -340,11 +393,11 @@ function groans(ctx: GameContext, dt: number): void {
 // ---------------------------------------------------------------- the contract object
 const state: ZombieGameState = {
   get wave() { return S.wave; },
-  waves: NIGHT.waves,
+  get waves() { return R.waves; },
   get stage() { return S.stage; },
   get countdown() { return S.stage === 'calme' ? Math.max(0, S.countdown) : 0; },
   get hearts() { return S.hearts; },
-  maxHearts: NIGHT.maxHearts,
+  get maxHearts() { return R.maxHearts; },
   get alive() { return horde ? horde.alive : 0; },
   get left() { return horde ? left() : 0; },
   get defeated() { return S.defeated; },
@@ -360,12 +413,31 @@ const state: ZombieGameState = {
     selectWeapon(ctxRef, order[(i + dir + order.length) % order.length]);
   },
   restart() { restart(ctxRef); },
+  get boss() {
+    if (!horde) return null;
+    let hp = 0, max = 0;
+    for (const z of horde.zombies) if (z.active && z.kind === 'geant' && z.mode !== 'crumble' && z.mode !== 'defeat') { hp += Math.max(0, z.hp); max += z.maxHp; }
+    return max > 0 ? { hp, max } : null;
+  },
+  get difficulty() { return arena ? difficulty : null; },
+  setDifficulty(d) {
+    if (!arena || !DIFFICULTY[d]) return;
+    difficulty = d;
+    storeDifficulty(d);
+    if (ctxRef.game.phase !== 'playing') { configure(); S.hearts = R.maxHearts; }
+  },
+  get record() { return arena ? getRecord(difficulty) : 0; },
 };
 
 // ---------------------------------------------------------------- module
 export const zombiesModule: GameModule = {
   init(ctx) {
     ctxRef = ctx;
+    arena = ctx.world === 'arene';
+    if (arena) difficulty = getDifficulty();
+    configure();
+    S.hearts = R.maxHearts;
+    S.countdown = R.firstCalm;
     const game = ctx.game;
     game.total = 0;
     ctx.zombies = state;
@@ -383,6 +455,8 @@ export const zombiesModule: GameModule = {
     horde = new Horde(ctx, look, fx);
     arsenal = new Arsenal(ctx, horde, fx);
     props = new Props(ctx, fx);
+    barrels = new Barrels(ctx, horde, fx);
+    arsenal.barrels = barrels;
     const shadows = () => look.setShadows(ctx.quality.tier === 'high');
     shadows();
     ctx.events.on('quality:changed', shadows);
@@ -405,6 +479,22 @@ export const zombiesModule: GameModule = {
     };
     arsenal.onHit = (z, weapon, defeated) => ctx.events.emit('zombie:hit', { kind: z.kind, position: new THREE.Vector3(z.x, z.y + 1, z.z), weapon, defeated });
     arsenal.onImpact = (kind) => zsfx.impact(kind === 'baton');
+    barrels.onHit = (z, defeated) => ctx.events.emit('zombie:hit', { kind: z.kind, position: new THREE.Vector3(z.x, z.y + 1, z.z), weapon: S.weapon, defeated });
+    barrels.onBoom = (x, y, z) => ctx.events.emit('barrel:boom', { position: new THREE.Vector3(x, y, z) });
+    barrels.onLit = () => zsfx.fuse();
+    props.onLand = () => zsfx.thud();
+    // the giant's slam: a heart and a big shove for a hero standing on the ground nearby (jumping dodges it); its
+    // landing from the sky only shoves
+    horde.onSlam = (z, landing) => {
+      const p = ctx.player.position, dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz);
+      const caught = d < ARENA.slamRadius && ctx.player.grounded && Math.abs(p.y - z.y) < 1.2 && game.phase === 'playing';
+      if (caught) {
+        const k = 1 - 0.4 * d / ARENA.slamRadius;
+        if (!landing && hero.touchable) hurt(ctx, 1, null);
+        combat.knock(dx || 0.01, dz, ARENA.slamKnock * k, 6.5 * k);
+      }
+      ctx.events.emit('zombie:slam', { position: new THREE.Vector3(z.x, z.y, z.z), hit: caught && !landing });
+    };
     fx.coins.onArrive = (x, y, z) => {
       if (ctx.elapsed - S.lastCoin > 0.8) S.coinStep = 0;
       zsfx.coin(S.coinStep++); S.lastCoin = ctx.elapsed;
@@ -418,7 +508,9 @@ export const zombiesModule: GameModule = {
       game.phase = 'playing';
       game.runTime = 0;
       ctx.player.controllable = true;
-      startCalm(ctx, NIGHT.firstCalm);
+      configure();
+      S.hearts = R.maxHearts;
+      startCalm(ctx, R.firstCalm);
       ctx.events.emit('game:start', {});
     };
 
@@ -437,7 +529,7 @@ export const zombiesModule: GameModule = {
       handleInput(ctx, dt);
       if (S.stage === 'calme') {
         if (!horde.frozen) S.countdown -= dt;
-        if (S.countdown <= 0) startWave(ctx, Math.min(NIGHT.waves, S.wave + 1));
+        if (S.countdown <= 0) startWave(ctx, R.waves > 0 ? Math.min(R.waves, S.wave + 1) : S.wave + 1);
       } else if (S.stage === 'vague') {
         spawnTick(ctx, dt);
         if (left() === 0) waveCleared(ctx);
@@ -447,6 +539,7 @@ export const zombiesModule: GameModule = {
     }
     updateHint(ctx);
     arsenal.update(dt);
+    barrels.update(dt);
     horde.update(dt, hero);
     if (playing || game.phase === 'lost') groans(ctx, dt);
 
@@ -466,10 +559,11 @@ export const zombiesModule: GameModule = {
 
 // ---------------------------------------------------------------- debug hooks
 function installDebug(ctx: GameContext): void {
-  const types = ['zombies:wave', 'zombies:cleared', 'zombies:won', 'zombies:lost', 'zombie:spawn', 'zombie:hit', 'zombie:defeated', 'player:attack', 'player:hurt', 'player:heal', 'weapon:found', 'weapon:switched', 'player:fall', 'player:respawn', 'coins:changed'] as const;
+  const types = ['zombies:wave', 'zombies:cleared', 'zombies:won', 'zombies:lost', 'zombie:spawn', 'zombie:hit', 'zombie:defeated', 'player:attack', 'player:hurt', 'player:heal', 'weapon:found', 'weapon:switched', 'player:fall', 'player:respawn', 'coins:changed',
+    'zombies:crate', 'zombies:giant', 'zombie:slam', 'barrel:boom'] as const;
   for (const t of types) {
     ctx.events.on(t, (e: any) => {
-      const d = e.weapon ?? e.key ?? e.kind ?? (e.wave !== undefined ? `${e.wave}` : e.hearts !== undefined ? `${e.hearts}` : e.delta !== undefined ? `${e.delta}` : '');
+      const d = t === 'zombie:slam' ? (e.hit ? 'hit' : 'miss') : e.weapon ?? e.key ?? e.kind ?? (e.wave !== undefined ? `${e.wave}` : e.hearts !== undefined ? `${e.hearts}` : e.delta !== undefined ? `${e.delta}` : '');
       eventLog.push([+ctx.elapsed.toFixed(2), t, String(d)]);
       if (eventLog.length > 2000) eventLog.splice(0, 500);
     });
@@ -487,6 +581,10 @@ function installDebug(ctx: GameContext): void {
       queue: S.queue.length, defeated: S.defeated, weapons: [...S.weapons], weapon: S.weapon, ready: +state.ready.toFixed(2), caches: [...S.caches],
       hint: state.hint ? { id: state.hint.id, distance: +state.hint.distance.toFixed(1) } : null, invincible: +Math.max(0, S.invincible).toFixed(2),
       tod: +ctx.env.timeOfDayTarget.toFixed(2), coins: ctx.economy.coins, runTime: +ctx.game.runTime.toFixed(1),
+      waves: R.waves, maxHearts: R.maxHearts, difficulty: state.difficulty, record: state.record, boss: state.boss,
+      speedScale: +horde.speedScale.toFixed(3),
+      crates: props.racks.filter((r) => r.crate >= 0).map((r) => ({ id: r.cache.id, hidden: r.hidden, taken: r.taken, down: props.available(r) || r.taken })),
+      barrels: barrels.list.map((b) => (b.present ? (b.fuse >= 0 ? 'lit' : 'ok') : 'gone')),
     }),
     list: () => horde.zombies.filter((z) => z.active).map((z) => ({ slot: z.slot, kind: z.kind, mode: z.mode, hp: +z.hp.toFixed(2), p: [+z.x.toFixed(2), +z.y.toFixed(2), +z.z.toFixed(2)], island: z.island, bridge: z.bridge })),
     spawn(kind: ZombieKind = 'normal', near?: [number, number] | true, quick = true) {
@@ -519,11 +617,14 @@ function installDebug(ctx: GameContext): void {
     },
     setWave(n: number) {
       horde.crumbleAll(); S.queue = [];
-      S.wave = Math.max(0, Math.min(NIGHT.waves, n) - 1);
-      ctx.env.timeOfDayTarget = NIGHT.todAfterWave[S.wave];
+      S.wave = Math.max(0, (R.waves > 0 ? Math.min(R.waves, n) : n) - 1);
+      if (!arena) ctx.env.timeOfDayTarget = NIGHT.todAfterWave[S.wave];
       startCalm(ctx, 3);
       return S.wave + 1;
     },
+    /** arena: light barrel i now (or all) */
+    lightBarrel(i = -1) { barrels.list.forEach((b, k) => { if ((i < 0 || i === k) && b.present) b.fuse = 0.05; }); },
+    wave: (n: number) => (arena ? arenaWave(n, difficulty) : WAVES[n - 1]),
     skipCalm() { if (S.stage === 'calme') S.countdown = 0; },
     finishWave() { S.queue = []; horde.defeatAll(); return S.wave; },
     hurt(n = 1) { hurt(ctx, n, null); return S.hearts; },
@@ -532,7 +633,7 @@ function installDebug(ctx: GameContext): void {
     noSpawn(on = true) { S.noSpawn = on; if (on) S.queue = []; },
     invincible(on = true) { S.godMode = on; },
     attack() { return arsenal.attack(S.weapon); },
-    tuning: { KINDS, WEAPON_TUNING, NIGHT, WAVES },
+    tuning: { KINDS, WEAPON_TUNING, NIGHT, WAVES, ARENA, DIFFICULTY },
     events: eventLog,
   };
 }

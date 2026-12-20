@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import type { GameContext, GameModule } from './core/types';
 import { LEVEL } from './core/level';
 import { ZOMBIE_LEVEL } from './core/level-zombies';
-import { chooseWorld } from './core/worlds';
+import { ARENE_LEVEL } from './core/level-arene';
+import { chooseWorld, isZombieWorld } from './core/worlds';
 import { createEventBus } from './core/events';
 import { detectQuality } from './core/quality';
 import { createAssets } from './core/assets';
@@ -29,7 +30,7 @@ async function boot() {
   const quality = detectQuality();
   // One world per page (switching reloads): its level data, and the gameplay module that runs it.
   const world = chooseWorld();
-  const LEVEL_DATA = world === 'zombies' ? ZOMBIE_LEVEL : LEVEL;
+  const LEVEL_DATA = world === 'zombies' ? ZOMBIE_LEVEL : world === 'arene' ? ARENE_LEVEL : LEVEL;
   document.documentElement.dataset.monde = world;
 
   const scene = new THREE.Scene();
@@ -73,7 +74,7 @@ async function boot() {
   // Fixed init + update order. Do not reorder without checking ARCHITECTURE.md.
   // The Cité runs `game/` (crystals, chests, shop rules); the zombie world runs `zombies/` (waves, weapons, hearts) in
   // the same slot. Everyone else is shared and branches on `ctx.world` where the worlds differ.
-  const rules = world === 'zombies' ? zombiesModule : gameModule;
+  const rules = isZombieWorld(world) ? zombiesModule : gameModule;
   const modules: GameModule[] = [inputModule, rules, playerModule, worldModule, cityModule, uiModule, audioModule];
   // The simulation: frozen while the pause menu is open (input, UI and audio keep running, the frame is still drawn).
   const simulated = new Set<GameModule>([rules, playerModule, worldModule, cityModule]);

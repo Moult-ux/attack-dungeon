@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { GameContext, GameModule } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
 import { Builder, rng, trs } from './builder';
 import { ClothBuilder } from './cloth';
 import { Colliders } from './colliders';
@@ -12,6 +13,7 @@ import type { Animated, Dress } from './context';
 import { Glows, Smoke } from './fx';
 import { dressCitadel, dressGarden, dressMage, dressMarket, dressMill, dressWatch } from './islands';
 import { setNightTier } from './night';
+import { dressArene } from './arene';
 import { buildWatchtower, dressBridges, dressChapelle, dressCimetiere, dressHameau, dressPotager } from './zombies';
 import { KIT_SCALE, loadKit } from './kit';
 import { createCityMaterial, createClothMaterial, createGlowMaterial, createSmokeMaterial, createUniforms, createWaterFallMaterial, createWaterSurfaceMaterial } from './materials';
@@ -55,9 +57,11 @@ async function init(ctx: GameContext): Promise<void> {
   const rand = rng(20261213);
 
   // « La Nuit des Zombies » has its own dressers (the Cité's are never called there: no shop, no belfry, no airships).
-  const night = ctx.world === 'zombies';
+  const night = isZombieWorld(ctx.world);
   if (night) setNightTier(ctx.quality.tier === 'low');
-  const dressers: Record<string, ((d: Dress, i: Dress['level']['islands'][number], w: WaterBuilder) => void) | undefined> = night ? {
+  const dressers: Record<string, ((d: Dress, i: Dress['level']['islands'][number], w: WaterBuilder) => void) | undefined> = ctx.world === 'arene' ? {
+    arene: dressArene,
+  } : night ? {
     hameau: (d, i) => { dressHameau(d, i); buildWatchtower(d); dressBridges(d); },
     cimetiere: dressCimetiere, potager: dressPotager, chapelle: dressChapelle,
   } : {

@@ -34,17 +34,17 @@ export default async ({ page, shot, ev, frames, sleep, log }) => {
     check(!overlap(picker, logo) && !overlap(picker, ribbon), `${label}: world plate clear of the logo and the ribbon`);
     check(!overlap(heroes, chips) && !overlap(heroes, play), `${label}: hero plate still clear of the chips and « Jouer »`);
     const imgs = await ev(`Promise.all([...document.querySelectorAll('.cp-world img')].map((i) => i.decode().then(() => i.naturalWidth, () => 0)))`);
-    check(imgs.length === 2 && imgs.every((w) => w > 0), `${label}: both world pictures load`, imgs.join());
+    check(imgs.length === 3 && imgs.every((w) => w > 0), `${label}: the three world pictures load`, imgs.join());
     // What a tap at the centre of each card would hit is the card itself (nothing covers it).
     const hit = await ev(`[...document.querySelectorAll('.cp-world')].every((b) => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return e && b.contains(e); })`);
-    check(hit, `${label}: both cards can be tapped`);
+    check(hit, `${label}: every card can be tapped`);
   };
 
   // ---- a new player lands in the Cité
   await ev(`(() => { try { localStorage.removeItem('cite-perchee:monde'); } catch {} })()`);
   await page.reload({ waitUntil: 'load' }); await ready();
   check((await world()) === 'cite', 'default world: the Cité');
-  check((await cards()) === 'cite*,zombies', 'two cards, the Cité highlighted', await cards());
+  check((await cards()) === 'cite*,zombies,arene', 'three cards, the Cité highlighted', await cards());
   await layout('Cité');
   await sleep(900);
   await shot(`${tag}-1-cite`);
@@ -63,7 +63,7 @@ export default async ({ page, shot, ev, frames, sleep, log }) => {
   check((await stored()) === 'zombies' && !new URL(page.url()).searchParams.has('monde'), 'choice stored, no ?monde in the URL', `${await stored()} ${page.url()}`);
   check((await ev(`document.querySelector('.cp-logo-svg').getAttribute('aria-label')`)) === 'La Nuit des Zombies', 'title shows « La Nuit des Zombies »');
   check(/zombies/.test(await ev(`document.querySelector('.cp-ribbon').innerText`)), 'ribbon speaks of zombies, not crystals');
-  check((await cards()) === 'cite,zombies*', 'zombie card highlighted', await cards());
+  check((await cards()) === 'cite,zombies*,arene', 'zombie card highlighted', await cards());
   await layout('Zombies');
   await sleep(900);
   await shot(`${tag}-2-zombies`);

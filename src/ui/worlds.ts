@@ -1,6 +1,6 @@
 /**
- * World picker: « La Cité Perchée » / « La Nuit des Zombies ». Two big cards (picture + name + line) on the title
- * screen, and « Changer de monde » in the pause menu (asked twice, like « Recommencer »).
+ * World picker: « La Cité Perchée » / « La Nuit des Zombies » / « L'Arène du Cimetière ». Big cards (picture + name +
+ * line) on the title screen, and « Changer de monde » in the pause menu (one button per other world, asked twice).
  * Choosing the other world saves the game, then reloads the page into it (`switchWorld`, src/core/worlds.ts).
  *
  * Pictures are rendered from the game by tools/world-cards.mjs → public/assets/ui/monde-<key>.png.
@@ -21,7 +21,7 @@ export function goToWorld(ctx: GameContext, key: WorldKey): void {
 export function createWorldPicker(ctx: GameContext): WorldPicker {
   const el = h('div', 'cp-worlds');
   el.appendChild(h('div', 'cp-heroes-tab cp-worlds-tab', '<span>Monde</span>'));
-  const group = h('div', 'cp-worlds-cards');
+  const group = h('div', `cp-worlds-cards${WORLDS.length > 2 ? ' cp-worlds-many' : ''}`);
   group.setAttribute('role', 'radiogroup');
   group.setAttribute('aria-label', 'Choix du monde');
   el.appendChild(group);
@@ -69,34 +69,39 @@ export function createWorldPicker(ctx: GameContext): WorldPicker {
 }
 
 /**
- * Pause-menu row: one button toward the other world, with its picture. First press arms it (« Vraiment ? Appuie
+ * Pause-menu row: one button toward each other world, with its picture. First press arms it (« Vraiment ? Appuie
  * encore »), a second press within 3 s goes. `disarm()` when the menu opens again.
  */
 export function createWorldSwitch(ctx: GameContext): { el: HTMLElement; disarm(): void } {
-  const other = WORLDS.find((w) => w.key !== ctx.world) ?? WORLDS[0];
-  const row = h('div', 'cp-row cp-row-world');
+  const others = WORLDS.filter((w) => w.key !== ctx.world);
+  const row = h('div', `cp-row cp-row-world${others.length > 1 ? ' cp-row-worlds' : ''}`);
   row.appendChild(h('label', '', 'Changer de monde'));
-  const label = `<span class="cp-world-go-text">${other.name}</span>`;
-  let armed = 0;
-  const btn = button('cp-btn cp-btn-ghost cp-world-go',
-    `<span class="cp-hero-mini cp-world-mini"><img src="${ctx.assets.url(`ui/monde-${other.key}.png`)}" alt="" draggable="false"></span>${label}`,
-    () => {
-      if (!armed) {
-        btn.classList.add('armed');
-        btn.querySelector('.cp-world-go-text')!.textContent = 'Vraiment ? Appuie encore';
-        armed = window.setTimeout(disarm, 3000);
-        return;
-      }
-      clearTimeout(armed);
-      btn.querySelector('.cp-world-go-text')!.textContent = 'Chargement…';
-      goToWorld(ctx, other.key);
-    }, `Changer de monde : ${other.name}`);
-  btn.dataset.key = other.key;
-  const disarm = () => {
-    clearTimeout(armed); armed = 0;
-    btn.classList.remove('armed');
-    btn.querySelector('.cp-world-go-text')!.textContent = other.name;
-  };
-  row.appendChild(btn);
-  return { el: row, disarm };
+  const wrap = h('div', 'cp-world-gos');
+  row.appendChild(wrap);
+  const disarms = others.map((other) => {
+    let armed = 0;
+    const btn = button('cp-btn cp-btn-ghost cp-world-go',
+      `<span class="cp-hero-mini cp-world-mini"><img src="${ctx.assets.url(`ui/monde-${other.key}.png`)}" alt="" draggable="false"></span><span class="cp-world-go-text">${other.name}</span>`,
+      () => {
+        if (!armed) {
+          for (const d of disarms) d();
+          btn.classList.add('armed');
+          btn.querySelector('.cp-world-go-text')!.textContent = 'Vraiment ? Appuie encore';
+          armed = window.setTimeout(disarm, 3000);
+          return;
+        }
+        clearTimeout(armed);
+        btn.querySelector('.cp-world-go-text')!.textContent = 'Chargement…';
+        goToWorld(ctx, other.key);
+      }, `Changer de monde : ${other.name}`);
+    btn.dataset.key = other.key;
+    const disarm = () => {
+      clearTimeout(armed); armed = 0;
+      btn.classList.remove('armed');
+      btn.querySelector('.cp-world-go-text')!.textContent = other.name;
+    };
+    wrap.appendChild(btn);
+    return disarm;
+  });
+  return { el: row, disarm: () => { for (const d of disarms) d(); } };
 }

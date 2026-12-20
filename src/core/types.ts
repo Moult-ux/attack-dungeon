@@ -321,13 +321,16 @@ export interface EconomyState {
 }
 
 // ---------------------------------------------------------------- « La Nuit des Zombies » (docs/design/zombies.md)
-export type ZombieKind = 'normal' | 'rapide' | 'costaud';
+/** `sauteur` (leaps at the hero) and `geant` (the boss) only come in « L'Arène du Cimetière ». */
+export type ZombieKind = 'normal' | 'rapide' | 'costaud' | 'sauteur' | 'geant';
+/** Difficulty of « L'Arène du Cimetière » (src/core/arena-prefs.ts). */
+export type ArenaDifficulty = 'facile' | 'normal' | 'difficile';
 
 /** Survival state of the zombie world (`ctx.zombies`; null in the Cité). Written only by src/zombies/. */
 export interface ZombieGameState {
   /** Current wave, 1-based (0 before the first one starts). */
   readonly wave: number;
-  /** Number of waves to survive (dawn comes after the last one). */
+  /** Number of waves to survive (dawn comes after the last one); 0 = endless (« L'Arène du Cimetière »). */
   readonly waves: number;
   /** `calme`: break before the next wave (countdown running); `vague`: zombies attacking; `aube`: dawn, the night is won. */
   readonly stage: 'calme' | 'vague' | 'aube';
@@ -357,6 +360,15 @@ export interface ZombieGameState {
   cycleWeapon(dir: 1 | -1): void;
   /** New night from wave 1 (full hearts, only the fists) without reloading the page; phase back to `playing`. */
   restart(): void;
+  // ---- « L'Arène du Cimetière » only (null / defaults elsewhere)
+  /** The giant(s) on the map: summed hit points and their maximum, for the HUD's bar (null when none). */
+  readonly boss: { hp: number; max: number } | null;
+  /** Arena difficulty (null in La Nuit des Zombies). Set it from the title screen or an end card. */
+  readonly difficulty: ArenaDifficulty | null;
+  /** Change the difficulty (arena only; takes effect at once when not playing, else at the next restart). */
+  setDifficulty(d: ArenaDifficulty): void;
+  /** Best wave reached at the current difficulty (0 = none yet; always 0 outside the arena). */
+  readonly record: number;
 }
 
 /** Display data of a weapon (French). Defined in src/core/weapons.ts. */
@@ -415,7 +427,17 @@ export interface GameEvents {
   'zombies:wave': { wave: number; waves: number; count: number };
   'zombies:cleared': { wave: number; waves: number; /** seconds of calm before the next wave, null after the last one */ next: number | null };
   'zombies:won': { defeated: number; time: number };
-  'zombies:lost': { wave: number; defeated: number; time: number };
+  /** `best`: the record before this run (arena); `newRecord`: this run beat it. */
+  'zombies:lost': { wave: number; defeated: number; time: number; best?: number; newRecord?: boolean };
+  // « L'Arène du Cimetière »
+  /** A weapon crate starts falling from the sky. */
+  'zombies:crate': { weapon: WeaponKey; position: THREE.Vector3 };
+  /** A giant falls from the sky (its wave). */
+  'zombies:giant': { wave: number };
+  /** A giant slams the ground (`hit`: the hero was caught by the shockwave). */
+  'zombie:slam': { position: THREE.Vector3; hit: boolean };
+  /** A barrel blows up. */
+  'barrel:boom': { position: THREE.Vector3 };
   'zombie:spawn': { kind: ZombieKind; from: ZombieSpawn['kind']; position: THREE.Vector3 };
   'zombie:hit': { kind: ZombieKind; position: THREE.Vector3; weapon: WeaponKey; defeated: boolean };
   'zombie:defeated': { kind: ZombieKind; position: THREE.Vector3; defeated: number; left: number };

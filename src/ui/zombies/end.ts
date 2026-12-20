@@ -4,7 +4,8 @@
  * two choices: « Rejouer » / « Réessayer » (a new night, same page) and « Retour à la Cité ».
  * Same card language as the Cité's win card (src/ui/win.ts).
  */
-import type { GameContext, WeaponKey } from '../../core/types';
+import type { ArenaDifficulty, GameContext, WeaponKey } from '../../core/types';
+import { DIFFICULTIES } from '../../core/arena-prefs';
 import { WEAPONS, weaponInfo } from '../../core/weapons';
 import { button, displayText, formatTime, h } from '../dom';
 import { hourglassIcon, restartIcon, sparkle, sunIcon, unknownWeaponIcon, weaponIcon, zombieIcon } from '../icons';
@@ -16,7 +17,12 @@ export interface NightStats {
   coins: number;
   weapons: readonly WeaponKey[];
   wave: number;
+  /** 0 = endless (the arena) */
   waves: number;
+  /** the arena: the record before this run, whether it was beaten, the difficulty */
+  best?: number;
+  newRecord?: boolean;
+  difficulty?: ArenaDifficulty | null;
 }
 
 export interface ZombieEnd {
@@ -35,6 +41,7 @@ export function createZombieEnd(ctx: GameContext, actions: { retry(): void; home
        <div class="cp-win-head">${sparkle('w1')}${sparkle('w2')}${sparkle('w3')}<div class="cz-end-title"></div></div>
        <div class="cp-card-body">
          <p class="cp-win-line cz-end-line"></p>
+         <div class="cz-end-record"></div>
          <div class="cz-end-stats"></div>
          <div class="cz-end-weapons"><small>Armes trouvées</small><div class="cz-end-wlist"></div></div>
          <div class="cp-win-actions"></div>
@@ -42,6 +49,7 @@ export function createZombieEnd(ctx: GameContext, actions: { retry(): void; home
      </div>`;
   const titleEl = el.querySelector('.cz-end-title') as HTMLElement;
   const lineEl = el.querySelector('.cz-end-line') as HTMLElement;
+  const recordEl = el.querySelector('.cz-end-record') as HTMLElement;
   const statsEl = el.querySelector('.cz-end-stats') as HTMLElement;
   const wlist = el.querySelector('.cz-end-wlist') as HTMLElement;
   const actionsEl = el.querySelector('.cp-win-actions') as HTMLElement;
@@ -78,11 +86,23 @@ export function createZombieEnd(ctx: GameContext, actions: { retry(): void; home
       el.classList.toggle('cz-lost', !won);
       titleEl.innerHTML = won
         ? displayText('VICTOIRE !', { size: 120, width: 560, fill: 'url(#cp-gold)', cls: 'cp-win-title' })
+        : s.newRecord ? displayText('RECORD !', { size: 120, width: 500, fill: 'url(#cp-gold)', cls: 'cp-win-title' })
         : displayText('OH NON !', { size: 120, width: 470, fill: 'url(#cz-mint)', cls: 'cp-win-title' });
-      lineEl.innerHTML = won ? 'Tu as survécu à la nuit&nbsp;!' : 'Les zombies t’ont eu&nbsp;!';
+      const endless = s.waves <= 0;
+      lineEl.innerHTML = won ? 'Tu as survécu à la nuit&nbsp;!' : endless ? `Tu as tenu jusqu’à la vague ${Math.max(1, s.wave)}&nbsp;!` : 'Les zombies t’ont eu&nbsp;!';
+      // the arena: the record (per difficulty)
+      if (endless) {
+        const level = DIFFICULTIES.find((d) => d.key === s.difficulty)?.name ?? '';
+        const best = Math.max(s.best ?? 0, Math.max(1, s.wave));
+        recordEl.innerHTML = s.newRecord
+          ? `<span class="cz-record-new">${sparkle('r1')}Nouveau record&nbsp;!${sparkle('r2')}</span>${level ? `<small>${level}</small>` : ''}`
+          : `<span class="cz-record">Ton record : vague <b>${best}</b></span>${level ? `<small>${level}</small>` : ''}`;
+        recordEl.hidden = false;
+      } else { recordEl.innerHTML = ''; recordEl.hidden = true; }
+      el.classList.toggle('cz-new-record', !!s.newRecord);
       statsEl.innerHTML =
         stat(zombieIcon, 'Zombies', String(s.defeated))
-        + (won ? stat(sunIcon, 'Temps', formatTime(s.time)) : stat(hourglassIcon, 'Vague', `${Math.max(1, s.wave)}/${s.waves}`))
+        + (won ? stat(sunIcon, 'Temps', formatTime(s.time)) : stat(hourglassIcon, 'Vague', endless ? String(Math.max(1, s.wave)) : `${Math.max(1, s.wave)}/${s.waves}`))
         + stat(coinIcon(), 'Pièces', `+${Math.max(0, s.coins)}`);
       wlist.innerHTML = WEAPONS.filter((w) => w.key !== 'poings').map((w) => {
         const has = s.weapons.includes(w.key);

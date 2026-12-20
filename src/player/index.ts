@@ -19,6 +19,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { GameContext, GameModule, HeroKey } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
 import { BvhCollisionWorld } from '../physics';
 import { CameraRig } from './camera';
 import { itemById, sillageById, voileById, type Item } from '../core/catalogue';
@@ -231,7 +232,7 @@ export const playerModule: GameModule = {
     p.spinFitting = spinFittingRoom;
 
     // ---- « La Nuit des Zombies »: what src/zombies may do to the body (see combat.ts)
-    if (ctx.world === 'zombies') {
+    if (isZombieWorld(ctx.world)) {
       ctx.events.on('player:attack', (e) => { attackLatch = true; if (e.weapon === 'hache') spinT = 0; });
       combat.face = (yaw) => { if (!ctrl.gliding && !ctrl.dead) ctrl.yaw = yaw; };
       combat.knock = (dx, dz, speed, hop) => {

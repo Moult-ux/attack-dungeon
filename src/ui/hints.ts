@@ -1,4 +1,5 @@
 import type { GameContext } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
 import { inputBridge } from '../input/bridge';
 import { h } from './dom';
 import { hintHtml, type Device, type HintId } from './controls';
@@ -14,7 +15,7 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
   root.appendChild(el);
 
   const done = { move: false, look: false, jump: false, glideIntro: false, glide: false, updraft: false, attack: false, weapons: false };
-  const zombies = ctx.world === 'zombies';
+  const zombies = isZombieWorld(ctx.world);
   ctx.events.on('player:attack', () => { done.attack = true; });
   ctx.events.on('weapon:switched', () => { done.weapons = true; });
   let current: HintId | null = null;

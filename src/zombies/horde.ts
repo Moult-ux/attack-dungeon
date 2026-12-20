@@ -13,7 +13,7 @@ import { type BvhCollisionWorld, createRayHit } from '../physics';
 import { type ZombieFx } from './fx';
 import { LOOK_COUNTS, ZOMBIE_CAPACITY, type ZombieLook, type ZombiePose } from './look';
 import { Nav } from './nav';
-import { KINDS, type KindTuning } from './tuning';
+import { ARENA, KINDS, type KindTuning } from './tuning';
 
 export type ZombieMode = 'spawn' | 'walk' | 'stun' | 'defeat' | 'cheer' | 'crumble';
 
@@ -46,6 +46,13 @@ export interface Zombie {
   touchCd: number;
   /** last defeat: thrown off the island (no pop on screen) */
   fell: boolean;
+  /** hit points at full health (the giant's bar) */
+  maxHp: number;
+  /** the arena's special moves: seconds left of a sauteur's crouch / a giant's wind-up (0 = none), rest before the next */
+  act: number;
+  cd: number;
+  /** a sauteur in the air on a leap (it can touch the hero while flying) */
+  leap: boolean;
 }
 
 /** What the horde needs to know about the hero each frame. */
@@ -57,7 +64,7 @@ export interface HeroInfo {
   touchable: boolean;
 }
 
-const SPAWN_TIME: Record<ZombieSpawn['kind'], number> = { tombe: 1.55, citrouille: 0.95, bord: 1.7 };
+const SPAWN_TIME: Record<ZombieSpawn['kind'], number> = { tombe: 1.55, citrouille: 0.95, bord: 1.7, ciel: 1.25 };
 const DEFEAT_TIME = 0.5;
 const GRAVITY = 24;
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
@@ -87,6 +94,10 @@ export class Horde {
   /** The defeat animation ends in a pop (coins come out here). */
   onPop: (z: Zombie) => void = () => {};
   onSpawned: (z: Zombie) => void = () => {};
+  /** A giant's slam hits the ground (or it lands from the sky: `landing`). index.ts decides what happens to the hero. */
+  onSlam: (z: Zombie, landing: boolean) => void = () => {};
+  /** Walking speed multiplier (the arena: difficulty and wave). */
+  speedScale = 1;
 
   constructor(private readonly ctx: GameContext, private readonly look: ZombieLook, private readonly fx: ZombieFx) {
     this.world = ctx.collision as BvhCollisionWorld;
@@ -96,7 +107,7 @@ export class Horde {
         slot: i, active: false, kind: 'normal', k: KINDS.normal, hp: 0, mode: 'walk', t: 0, x: 0, y: 0, z: 0, yaw: 0, vy: 0, kx: 0, kz: 0,
         grounded: true, groundY: 0, phase: 0, stride: 0, arms: 0, flash: 0, squash: 1, squashV: 0, tumble: 0, tumbleV: 0, spin: 0, lunge: 0,
         from: 'tombe', sx: 0, sy: 0, sz: 0, ex: 0, ey: 0, ez: 0, spawnYaw: 0, spawnTime: 1,
-        island: 0, bridge: -1, bdir: 1, shirt: 0, pants: 0, skin: 0, seed: 0, touchCd: 0, fell: false,
+        island: 0, bridge: -1, bdir: 1, shirt: 0, pants: 0, skin: 0, seed: 0, touchCd: 0, fell: false, maxHp: 1, act: 0, cd: 0, leap: false,
       });
     }
   }
@@ -114,14 +125,15 @@ export class Horde {
    * A new zombie at spawn point `sp` (its animation depends on `sp.kind`). Returns null when the pool is full.
    * `quick` skips the coming-out animation (debug).
    */
-  spawn(kind: ZombieKind, sp: { kind: ZombieSpawn['kind']; position: readonly [number, number, number]; yaw: number; island?: string }, quick = false): Zombie | null {
+  spawn(kind: ZombieKind, sp: { kind: ZombieSpawn['kind']; position: readonly [number, number, number]; yaw: number; island?: string }, quick = false, hp?: number): Zombie | null {
     const z = this.zombies.find((o) => !o.active);
     if (!z) return null;
     const k = KINDS[kind];
     const [px, py, pz] = sp.position;
     let gy = this.groundAt(px, py + 2.5, pz, 8);
     if (!Number.isFinite(gy)) gy = py;
-    z.active = true; z.kind = kind; z.k = k; z.hp = k.hp; z.mode = quick ? 'walk' : 'spawn'; z.t = 0;
+    z.active = true; z.kind = kind; z.k = k; z.hp = z.maxHp = hp ?? k.hp; z.mode = quick ? 'walk' : 'spawn'; z.t = 0;
+    z.act = 0; z.cd = kind === 'geant' ? 1.5 : 0.8; z.leap = false;
     z.vy = 0; z.kx = 0; z.kz = 0; z.grounded = true; z.groundY = gy;
     z.phase = Math.random() * 6; z.stride = 0; z.arms = 2; z.flash = 0; z.squash = 1; z.squashV = 0; z.tumble = 0; z.tumbleV = 0; z.spin = 0; z.lunge = 0;
     z.from = sp.kind; z.spawnTime = SPAWN_TIME[sp.kind]; z.spawnYaw = sp.yaw;
@@ -137,6 +149,7 @@ export class Horde {
     z.ex = px; z.ey = gy; z.ez = pz;
     if (sp.kind === 'tombe') { z.sx = px; z.sy = gy - 1.95; z.sz = pz; }
     else if (sp.kind === 'citrouille') { z.sx = px; z.sy = gy + 0.35; z.sz = pz; z.ex = px + fx * 1.7; z.ez = pz + fz * 1.7; const g2 = this.groundAt(z.ex, gy + 2, z.ez); if (Number.isFinite(g2)) z.ey = g2; }
+    else if (sp.kind === 'ciel') { z.sx = px; z.sy = gy + 26; z.sz = pz; }
     else { z.sx = px - fx * 1.25; z.sy = gy - 1.85; z.sz = pz - fz * 1.25; }
     if (quick) { z.x = z.ex; z.y = z.ey; z.z = z.ez; z.arms = 1; } else { z.x = z.sx; z.y = z.sy; z.z = z.sz; }
     z.yaw = sp.yaw;
@@ -166,6 +179,8 @@ export class Horde {
           { life: 0.7, size: 0.16, color: i % 2 ? [2.2, 0.9, 0.08] : [1.2, 0.45, 0.05], drag: 1.2, gravity: 12 });
       }
       fx.smoke.puff(z.sx, z.sy + 0.6, z.sz, 0, 1.2, 0, [0.95, 0.6, 0.25], 1.1, 0.8, { growth: 1.5 });
+    } else if (z.from === 'ciel') {
+      // nothing where it starts (high in the sky): a dark ring on the ground marks where it will land
     } else if (start) {
       fx.smoke.puff(z.ex, z.ey + 0.1, z.ez, 0, 0.4, 0, [0.6, 0.62, 0.7], 0.6, 0.9);
     }
@@ -187,12 +202,15 @@ export class Horde {
     if (hop / m > 1.5) { z.vy = hop / m; z.grounded = false; }
     if (knock / m > 9) z.tumbleV = -(6 + knock / m * 0.4);
     if (z.hp <= 0) { this.defeat(z, false); return true; }
+    // a giant is never stunned (it would never get to slam); a crouching sauteur loses its leap
+    if (z.kind === 'geant') return false;
+    z.act = 0;
     z.mode = 'stun'; z.t = 0;
     return false;
   }
 
   hittable(z: Zombie): boolean {
-    return z.active && (z.mode === 'walk' || z.mode === 'stun' || z.mode === 'cheer' || (z.mode === 'spawn' && z.t > z.spawnTime * 0.45));
+    return z.active && (z.mode === 'walk' || z.mode === 'stun' || z.mode === 'cheer' || (z.mode === 'spawn' && z.from !== 'ciel' && z.t > z.spawnTime * 0.45));
   }
 
   /** Centre of the body (for aiming and hit tests). */
@@ -260,9 +278,10 @@ export class Horde {
       this.target(z, hero, this.d);
       const dx = this.d.x - z.x, dz = this.d.z - z.z, dist = Math.hypot(dx, dz);
       const reach = z.k.radius + 0.38;
-      speed = z.k.speed;
+      speed = z.k.speed * this.speedScale;
       if (dist < reach + 0.05 && this.d.y > 0) speed = 0; // touching the hero: stop and swing the arms
       else if (dist < 0.3) speed = 0;
+      if (z.kind === 'sauteur' || z.kind === 'geant') speed = this.special(z, dt, hero, speed);
       if (speed > 0) {
         vx = (dx / dist) * speed; vz = (dz / dist) * speed;
         // walls: slide along whatever is right ahead
@@ -292,6 +311,12 @@ export class Horde {
       }
     }
     const moved = this.move(z, vx, vz, dt, hero);
+    if (z.leap) {
+      // flying at the hero: a touch in the air counts; landing ends the leap
+      const hx = hero.x - z.x, hz = hero.z - z.z;
+      if (hero.touchable && z.touchCd <= 0 && Math.hypot(hx, hz) < z.k.radius + 0.6 && Math.abs(hero.y - z.y) < 1.4) { z.touchCd = 1.0; z.lunge = 1; this.onTouch(z); }
+      if (z.grounded) { z.leap = false; z.squashV -= 4; }
+    }
     // animation
     const sp = moved / Math.max(dt, 1e-4);
     z.phase += moved * z.k.cadence + dt * (z.kind === 'rapide' ? 2 : 0.6);
@@ -303,6 +328,63 @@ export class Horde {
       // heavy footfalls: a little squash at each step
       const s = Math.sin(z.phase);
       if (Math.abs(s) < 0.12 && z.squashV > -0.5) z.squashV -= 0.7;
+    }
+  }
+
+  /**
+   * The arena's special moves, while walking on the ground. Returns the walking speed to use (0 while crouching or
+   * winding up). Sauteur: crouch, then leap onto the hero. Giant: raise the arms, then slam the ground.
+   */
+  private special(z: Zombie, dt: number, hero: HeroInfo, speed: number): number {
+    z.cd = Math.max(0, z.cd - dt);
+    const dx = hero.x - z.x, dz = hero.z - z.z, dist = Math.hypot(dx, dz);
+    const near = hero.island === z.island && Math.abs(hero.y - z.y) < 1.6;
+    if (z.kind === 'sauteur') {
+      const L = ARENA.leap;
+      if (z.act > 0) {
+        z.act -= dt;
+        z.squash += (0.68 - z.squash) * (1 - Math.exp(-14 * dt)); z.squashV = 0;
+        z.arms += (0.2 - z.arms) * (1 - Math.exp(-10 * dt));
+        if (z.act <= 0) {
+          // the leap: up, and forward so that it comes down on the hero (air drag eats a little: aim a bit long)
+          const d = Math.max(0.5, dist), h = Math.min(12, (d / L.flight) * 1.25);
+          z.vy = (24 * L.flight) / 2; z.grounded = false; z.leap = true;
+          z.kx = (dx / d) * h; z.kz = (dz / d) * h;
+          z.cd = L.rest + Math.random() * 0.8; z.arms = 2; z.squashV += 5;
+          z.yaw = Math.atan2(dx, dz);
+        }
+        return 0;
+      }
+      if (z.cd <= 0 && near && dist > L.min && dist < L.max && hero.touchable) { z.act = L.crouch; return 0; }
+      return speed;
+    }
+    // giant
+    if (z.act > 0) {
+      z.act -= dt;
+      const u = 1 - z.act / ARENA.slamWindup;
+      z.arms += (2.4 - z.arms) * (1 - Math.exp(-8 * dt));
+      z.squash += (1 + 0.12 * u - z.squash) * (1 - Math.exp(-10 * dt));
+      z.yaw = wrap(z.yaw + wrap(Math.atan2(dx, dz) - z.yaw) * (1 - Math.exp(-4 * dt)));
+      if (z.act <= 0) { z.arms = 0.2; z.squashV -= 7; z.cd = ARENA.slamCd + Math.random(); this.slamFx(z); this.onSlam(z, false); }
+      return 0;
+    }
+    if (z.cd <= 0 && near && dist < ARENA.slamReach) { z.act = ARENA.slamWindup; return 0; }
+    return speed;
+  }
+
+  /** The giant's slam (or its landing): a ring of dust and sparks along the ground. */
+  private slamFx(z: Zombie): void {
+    const fx = this.fx, R = ARENA.slamRadius;
+    fx.slash.swing(z.x, z.y + 0.25, z.z, z.yaw, Math.PI * 2, 0.9, R, 0.35, [1.6, 1.3, 0.9], false, 0);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.3;
+      fx.smoke.puff(z.x + Math.cos(a) * 1.4, z.y + 0.15, z.z + Math.sin(a) * 1.4, Math.cos(a) * 7, 0.5 + Math.random() * 0.6, Math.sin(a) * 7,
+        i % 2 ? [0.55, 0.5, 0.48] : [0.42, 0.38, 0.36], 0.55, 0.8, { growth: 1.6, drag: 3.2 });
+    }
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * 5;
+      fx.sparks.emit(z.x + Math.cos(a) * 1.2, z.y + 0.2, z.z + Math.sin(a) * 1.2, Math.cos(a) * s, 3 + Math.random() * 4, Math.sin(a) * s,
+        { life: 0.7, size: 0.15, color: [0.34, 0.24, 0.16], drag: 1.2, gravity: 14 });
     }
   }
 
@@ -380,9 +462,17 @@ export class Horde {
     } else {
       z.vy -= GRAVITY * dt;
       const ny = z.y + z.vy * dt;
-      z.x = nx; z.z = nz;
+      // walls stop a flying zombie too (the arena's fence; the houses of the hamlet)
+      const sl = Math.hypot(tx, tz) * dt;
+      if (sl > 1e-4) {
+        this.o.set(z.x, z.y + 0.8, z.z); this.d.set(tx, 0, tz).normalize();
+        if (this.world.raycastInto(this.o, this.d, sl + z.k.radius, this.hit) && Math.abs(this.hit.normal.y) < 0.7) {
+          z.kx *= -0.25; z.kz *= -0.25;
+          z.x += z.kx * dt; z.z += z.kz * dt;
+        } else { z.x = nx; z.z = nz; }
+      }
       if (z.vy <= 0) {
-        const gy = this.groundAt(nx, z.y + 0.8, nz, 0.8 - z.vy * dt + 0.1);
+        const gy = this.groundAt(z.x, z.y + 0.8, z.z, 0.8 - z.vy * dt + 0.1);
         if (Number.isFinite(gy) && ny <= gy) {
           z.y = gy; z.groundY = gy; z.vy = 0; z.grounded = true;
           z.squashV -= 3; z.tumbleV = 0; z.tumble = 0;
@@ -430,6 +520,12 @@ export class Horde {
       z.yaw = z.spawnYaw + Math.sin(z.t * 9) * 0.25 * (1 - u);
       z.phase += dt * 8;
       if (Math.random() < dt * 8) this.spawnFx(z, false);
+    } else if (z.from === 'ciel') {
+      // falls from the sky, arms up, faster and faster; a shadow grows on the ground (drawn by draw())
+      z.x = z.ex; z.z = z.ez;
+      z.y = z.sy + (z.ey - z.sy) * u * u;
+      z.arms = 2; z.yaw = z.spawnYaw;
+      z.squash = 0.9 + 0.2 * u;
     } else if (z.from === 'citrouille') {
       // bursts out with a leap and a spin
       z.x = z.sx + (z.ex - z.sx) * u; z.z = z.sz + (z.ez - z.sz) * u;
@@ -451,6 +547,7 @@ export class Horde {
       z.mode = 'walk'; z.t = 0; z.x = z.ex; z.y = z.ey; z.z = z.ez; z.groundY = z.ey; z.arms = 1.2; z.tumble = 0;
       z.squashV -= 2.5;
       if (z.from === 'citrouille') this.fx.smoke.puff(z.x, z.y + 0.1, z.z, 0, 0.3, 0, [0.6, 0.55, 0.5], 0.6, 0.6);
+      if (z.from === 'ciel') { z.squashV -= 9; z.arms = 0.4; this.slamFx(z); this.onSlam(z, true); }
     }
   }
 
@@ -524,7 +621,8 @@ export class Horde {
       // blob shadow: fades with height; under the ground while rising out of it
       const h = Math.max(0, z.y - z.groundY);
       let k = Math.max(0, 1 - h / 6);
-      if (z.mode === 'spawn') k *= Math.min(1, z.t / z.spawnTime * 2);
+      if (z.mode === 'spawn' && z.from === 'ciel') k = 0.25 + 0.75 * Math.min(1, z.t / z.spawnTime);
+      else if (z.mode === 'spawn') k *= Math.min(1, z.t / z.spawnTime * 2);
       if (z.y < z.groundY - 0.3) k *= 0.6;
       look.blob(z.x, z.groundY, z.z, 1.15 * z.k.scale * z.k.broad, k);
     }

@@ -73,6 +73,8 @@ const FLOWER_TINTS: Record<string, number[]> = {
   cimetiere: [0xb8fff0, 0xc59bff, 0xffffff],
   potager: [0xffa64a, 0xffffff, 0xffd84a],
   chapelle: [0xc59bff, 0x8fb4ff, 0xffffff],
+  // « L'Arène des Zombies »: the cemetery's pale moonflowers, a few orange ones by the jack-o'-lanterns
+  arene: [0xb8fff0, 0xc59bff, 0xffffff, 0xffa64a],
 };
 
 export function createVegetation(ctx: GameContext, atmo: Atmosphere, layout: WorldLayout): Vegetation {

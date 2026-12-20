@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { GameContext } from '../../core/types';
+import { isZombieWorld } from '../../core/worlds';
 import { itemById } from '../../core/catalogue';
 import { button, h } from '../dom';
 import type { Hud } from '../hud';
@@ -53,7 +54,7 @@ export function createShopUi(ctx: GameContext, { root, hud, setBlocked }: ShopUi
 
   // « La Nuit des Zombies »: no shop, no chests, no Carnet — only the purse (coins are earned at night). A wave bonus
   // or the dawn prize lets a « +n » chip float off it.
-  if (ctx.world === 'zombies') {
+  if (isZombieWorld(ctx.world)) {
     ctx.events.on('coins:changed', (e) => { if (e.reason === 'zombie' && e.delta >= 5) purse.gain(e.delta); });
     return { isOpen: false, bagOpen: false, interact: () => false, close() {}, closeBag() {}, update(dt) { purse.update(dt); } };
   }

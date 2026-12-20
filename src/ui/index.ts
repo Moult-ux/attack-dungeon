@@ -3,6 +3,7 @@
  * Only interactive elements take pointer events; the canvas stays reachable everywhere else.
  */
 import type { GameContext, GameModule } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
 import { inputBridge } from '../input/bridge';
 import { h, SVG_DEFS } from './dom';
 import { createTitle, type TitleScreen } from './title';
@@ -28,6 +29,8 @@ let rotateEl: HTMLElement;
 // « La Nuit des Zombies » only (null in the Cité).
 let zhud: ZombieHud | null = null;
 let zend: ZombieEnd | null = null;
+/** The arena: the record before the run that just ended, and whether it was beaten (from `zombies:lost`). */
+let lastRecord: { best: number; newRecord: boolean } | null = null;
 /** Pièces earned at night in this run (reason 'zombie': defeated zombies, wave bonuses, the dawn prize). */
 let nightCoins = 0;
 let endTimer = 0, endPhase = '', endTime = 0;
@@ -84,9 +87,9 @@ export const uiModule: GameModule = {
     const ui = ctx.uiRoot;
     ui.classList.add('cp-ui');
     ui.classList.toggle('cp-is-touch', ctx.quality.isTouch);
-    root = h('div', `cp-root cp-monde-${ctx.world}`, SVG_DEFS);
+    root = h('div', `cp-root cp-monde-${ctx.world}${ctx.world === 'arene' ? ' cp-monde-zombies' : ''}`, SVG_DEFS);
     ui.appendChild(root);
-    const zombieWorld = ctx.world === 'zombies';
+    const zombieWorld = isZombieWorld(ctx.world);
 
     // ---------------------------------------------------------------- start
     const play = (fromGesture: boolean) => {
@@ -142,6 +145,8 @@ export const uiModule: GameModule = {
       });
       root.appendChild(zend.el);
       ctx.events.on('coins:changed', (e) => { if (e.reason === 'zombie' && e.delta > 0) nightCoins += e.delta; });
+      ctx.events.on('zombies:lost', (e) => { lastRecord = { best: e.best ?? 0, newRecord: !!e.newRecord }; });
+      ctx.events.on('game:start', () => { lastRecord = null; });
     }
 
     // Purse, « Boutique » prompt and shop screen (src/ui/shop/). The shop is not a pause: the world keeps living.
@@ -173,7 +178,7 @@ export const uiModule: GameModule = {
       visited.add(lastIsland);
       const island = ctx.level.islands.find((i) => i.id === lastIsland);
       nightCoins = 0;
-      const objective = zombieWorld ? 'Survis jusqu’à l’aube !' : `Retrouve les ${ctx.game.total} cristaux`;
+      const objective = ctx.world === 'arene' ? 'Tiens le plus longtemps possible !' : zombieWorld ? 'Survis jusqu’à l’aube !' : `Retrouve les ${ctx.game.total} cristaux`;
       window.setTimeout(() => hud.toast(island ? island.name : 'Objectif', objective, 4200), 500);
     });
     ctx.events.on('crystal:collected', (e) => {
@@ -278,6 +283,7 @@ export const uiModule: GameModule = {
             zend!.open(endPhase as 'won' | 'lost', {
               defeated: z.defeated, time: endTime, coins: nightCoins,
               weapons: z.weapons, wave: z.wave, waves: z.waves,
+              best: lastRecord?.best, newRecord: lastRecord?.newRecord, difficulty: z.difficulty,
             });
           }, phase === 'won' ? 3600 : 1400);
         } else if (phase === 'playing' && endPhase) {

@@ -7,6 +7,7 @@ import {
   Fn, attribute, positionGeometry, uv, mix, vec3, vec4, float, sin, cos, cameraWorldMatrix, cameraPosition, mod, color, smoothstep,
 } from 'three/tsl';
 import type { GameContext } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
 import type { Atmosphere } from './atmosphere';
 import { mulberry32 } from './util';
 import { sstep } from './tsl';
@@ -20,7 +21,7 @@ export function createLife(ctx: GameContext, atmo: Atmosphere): void {
   const rng = mulberry32(1234);
   // « La Nuit des Zombies »: the birds become little bats (around the watchtower and over the cemetery) and some
   // fireflies glow mint green. Build-time branch: the Cité's shaders are unchanged.
-  const night = ctx.world === 'zombies';
+  const night = isZombieWorld(ctx.world);
 
   // ---------------------------------------------------------------- birds
   {
@@ -35,7 +36,13 @@ export function createLife(ctx: GameContext, atmo: Atmosphere): void {
     const tower = ctx.level.tower;
     const A: number[] = [], B: number[] = [];
     const cim = ctx.level.islands.find((i) => i.theme === 'cimetiere');
-    const flocks = night ? [
+    const arena = ctx.world === 'arene' ? ctx.level.islands[0] : null;
+    const flocks = arena ? [
+      // « L'Arène des Zombies »: bats around the obelisk's lantern, a wide loop over the fence, a few far out
+      { c: [tower.base[0], tower.base[1] + tower.height + 4, tower.base[2]], r: 6, n: low ? 4 : 6 },
+      { c: [arena.x, arena.topY + 13, arena.z], r: 17, n: low ? 3 : 5 },
+      { c: [arena.x - 24, arena.topY + 20, arena.z - 30], r: 9, n: low ? 0 : 3 },
+    ] : night ? [
       { c: [tower.base[0], tower.base[1] + tower.height + 6, tower.base[2]], r: 9, n: low ? 4 : 6 },
       { c: cim ? [cim.x, cim.topY + 9, cim.z] : [50, 56, -14], r: 8, n: low ? 3 : 5 },
       { c: [-36, 68, 38], r: 7, n: low ? 0 : 3 },

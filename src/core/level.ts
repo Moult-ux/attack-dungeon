@@ -24,7 +24,9 @@ export interface Island {
   /** Art-direction hint for dressing. */
   theme: 'citadel' | 'market' | 'mill' | 'garden' | 'mage' | 'watch' | 'rock'
     // « La Nuit des Zombies » (src/core/level-zombies.ts)
-    | 'hameau' | 'cimetiere' | 'potager' | 'chapelle';
+    | 'hameau' | 'cimetiere' | 'potager' | 'chapelle'
+    // « L'Arène des Zombies » (src/core/level-arene.ts)
+    | 'arene';
 }
 
 export interface Bridge { id: string; from: Vec3; to: Vec3; width: number }
@@ -140,10 +142,15 @@ export interface WeaponCache {
   hint: string;
   /** Pickup radius (m) around position + 0.8 m. */
   radius: number;
+  /**
+   * « L'Arène » only: the cache is a crate that falls from the sky at the start of the calm before this wave (1 = the
+   * very first calm); until then it is not there (not drawn, not pickable, no hint). Absent = there from the start.
+   */
+  wave?: number;
 }
 
 /** Where zombies come from. `tombe`: rises out of a grave; `bord`: climbs over the island's edge; `citrouille`: bursts out of a giant pumpkin. */
-export interface ZombieSpawn { id: string; kind: 'tombe' | 'bord' | 'citrouille'; island: string; position: Vec3; /** facing when it appears */ yaw: number }
+export interface ZombieSpawn { id: string; /** `ciel`: falls from the sky (the arena's giant; never in level data) */ kind: 'tombe' | 'bord' | 'citrouille' | 'ciel'; island: string; position: Vec3; /** facing when it appears */ yaw: number }
 
 /** A heart potion on a little stand: +1 heart. Back at the start of every wave. */
 export interface HeartPickup { id: string; island: string; position: Vec3 }
@@ -154,6 +161,8 @@ export interface ZombieLevel {
   potions: HeartPickup[];
   /** Where a moon hangs (direction FROM the scene toward the moon, any length): world/ lights the night with it. */
   moon: Vec3;
+  /** « L'Arène » only: explosive barrels (feet points). Hit one: it blows up a moment later and throws the zombies away. */
+  barrels?: Vec3[];
 }
 
 export interface LevelData {

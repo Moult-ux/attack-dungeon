@@ -574,6 +574,32 @@ export class Synth {
   }
 
   /** A wave cleared: a bright little jingle. */
+  /** « L'Arène du Cimetière »: a barrel blows up — a deep « BOUM » and crackling debris. */
+  boom(when = 0): void {
+    this.tone('sine', 110, 32, when, 0.7, 0.5, 0.003);
+    this.tone('triangle', 70, 30, when, 0.5, 0.25, 0.003);
+    this.puff('lowpass', 2600, 120, 0.5, when, 0.9, 0.45, 0.004, 1);
+    for (let i = 0; i < 9; i++) this.puff('highpass', 3000 + Math.random() * 3000, 6000, 0.7, when + 0.08 + Math.random() * 0.5, 0.03, 0.05, 0.002);
+  }
+
+  /** A barrel's fuse is lit: a fizzling « pschhh ». */
+  fuse(when = 0): void { this.puff('highpass', 3500, 6500, 0.8, when, 0.6, 0.08, 0.02); }
+
+  /** A crate lands: a wooden « tonk ». */
+  thud(when = 0): void {
+    this.tone('triangle', 180, 90, when, 0.18, 0.25, 0.002);
+    this.puff('lowpass', 900, 200, 0.8, when, 0.25, 0.18, 0.003);
+  }
+
+  /** A giant slams the ground (or lands from the sky): a heavy rumble. `big` for the landing. */
+  slam(big: boolean, when = 0): void {
+    this.tone('sine', big ? 70 : 85, 28, when, big ? 1.1 : 0.8, big ? 0.55 : 0.45, 0.004);
+    this.puff('lowpass', 700, 60, 0.6, when, big ? 1.2 : 0.8, 0.4, 0.01, 1);
+  }
+
+  /** A crate starts falling: a descending whistle. */
+  whistle(when = 0): void { this.tone('sine', 1600, 500, when, 1.3, 0.05, 0.05); }
+
   cleared(when = 0): void {
     [0, 2, 4, 7].forEach((d, i) => this.bell(degree(10 + d), when + i * 0.09, 0.07, i === 3 ? 1.4 : 0.6, 0.35));
   }

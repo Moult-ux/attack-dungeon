@@ -1,5 +1,6 @@
 import { inputBridge } from '../input/bridge';
 import type { WorldKey } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
 import { glideIcon, jumpIcon, mouseIcon, padButtonIcon, starIcon, stickIcon, swipeIcon, updraftIcon, weaponIcon } from './icons';
 
 export type Device = 'keyboard' | 'touch' | 'gamepad';
@@ -15,7 +16,7 @@ const ico = (svg: string) => `<span class="cp-hint-ico">${svg}</span>`;
 /** Title-screen recap: three chips adapted to the device in hand (four in the zombie world: + attack). */
 export function controlChips(device: Device, world: WorldKey = 'cite'): string {
   const chip = (icon: string, text: string, cls = '') => `<div class="cp-chip${cls}">${icon}<span>${text}</span></div>`;
-  const z = world === 'zombies';
+  const z = isZombieWorld(world);
   if (device === 'touch') {
     return chip(ico(stickIcon()), 'Pouce gauche<br><b>Bouger</b>')
       + chip(ico(swipeIcon), 'Pouce droit<br><b>Regarder</b>')

@@ -59,6 +59,8 @@
 .cp-monde-zombies .cp-controls-small .cp-chip { font-size: .66em; }
 /* four chips do not fit the pause card: « Regarder » (obvious with a captured mouse) gives its place to « Attaquer » */
 .cp-monde-zombies .cp-controls-small .cp-chip:nth-child(2) { display: none; }
+/* the title on a computer: four chips would run under the six-hero plate — « Regarder » goes there too */
+@media (orientation: landscape) { .cp-monde-zombies:not(.cp-dev-touch) .cp-title .cp-controls .cp-chip:nth-child(2) { display: none; } }
 
 /* ------------------------------------------------------------------ zombie world: hide the Cité-only pieces */
 .cp-monde-zombies .cp-crystals, .cp-monde-zombies .cp-timer { display: none; }
@@ -278,3 +280,76 @@
 }
 /* the end card owns the screen: the pause button would do nothing there */
 .cp-monde-zombies.cp-win-open .cp-pause-btn { opacity: 0; pointer-events: none; transition: opacity .3s; }
+
+/* ------------------------------------------------------------------ « L'Arène du Cimetière » (docs/design/arene.md) */
+/* the root of the arena also has .cp-monde-zombies: every rule above applies; these are the arena's own pieces */
+/* pause menu: one button per other world */
+.cp-world-gos { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35em; min-width: 0; }
+.cp-row-worlds { flex-wrap: wrap; row-gap: .35em; }
+.cp-row-worlds .cp-world-go { font-size: .78em; }
+/* title: three world cards — the line of text goes, the column starts higher */
+.cp-worlds:has(.cp-worlds-many) { top: 36%; }
+.cp-worlds-many .cp-world { width: 13em; }
+.cp-worlds-many .cp-world-line { display: none; }
+.cp-worlds-many .cp-world-pic { width: 4.8em; height: 3.6em; }
+/* title: difficulty, three buttons above « Jouer » */
+.cz-diff {
+  display: flex; gap: .3em; margin-bottom: .7em; padding: .28em; border-radius: 1.3em; pointer-events: auto;
+  background: linear-gradient(180deg, var(--g1), var(--g2)); border: .15em solid var(--ink);
+  box-shadow: inset 0 .12em 0 rgba(255,255,255,.3), 0 .22em 0 rgba(18,16,60,.35);
+  animation: cp-rise .6s cubic-bezier(.2,1.4,.4,1) .5s both;
+}
+.cz-diff-opt {
+  margin: 0; font: inherit; color: #fff; cursor: pointer; -webkit-appearance: none; appearance: none; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent; padding: .3em .95em .36em; border-radius: 1em; border: .14em solid transparent; background: none;
+  font-size: .92em; font-weight: 900; text-shadow: 0 .08em 0 rgba(18,16,60,.7); transition: transform .15s cubic-bezier(.2,1.6,.4,1), background .2s;
+}
+.cz-diff-opt.on { border-color: var(--ink); box-shadow: inset 0 .12em 0 rgba(255,255,255,.6), 0 .16em 0 rgba(18,16,60,.5); text-shadow: 0 .06em 0 rgba(255,255,255,.5); }
+.cz-diff-facile.on { background: linear-gradient(180deg, #c8ffb0, #6fd85a); color: #1d4a12; }
+.cz-diff-normal.on { background: linear-gradient(180deg, #fff3a8, #f7b02a); color: #5a2a00; }
+.cz-diff-difficile.on { background: linear-gradient(180deg, #ffb3a8, #e8463a); color: #4a0a06; }
+.cz-diff-opt:not(.on):active { transform: scale(.94); }
+@media (hover: hover) { .cz-diff-opt:not(.on):hover { background: rgba(255,255,255,.14); } }
+.cz-diff-opt:focus-visible { outline: .16em solid #fff; outline-offset: .1em; }
+/* HUD: the giant's health bar, under the wave plate */
+.cz-boss {
+  position: absolute; left: 50%; top: calc(var(--st) + 5.7em); transform: translateX(-50%); opacity: 0; pointer-events: none;
+  display: flex; align-items: center; gap: .5em; padding: .22em .5em .26em .8em; border-radius: 1.2em;
+  background: linear-gradient(180deg, rgba(120,20,40,.8), rgba(60,8,24,.88)); border: .16em solid var(--ink);
+  box-shadow: inset 0 .12em 0 rgba(255,255,255,.25), 0 .22em 0 rgba(18,16,60,.4); transition: opacity .35s ease;
+}
+.cz-boss.show { opacity: 1; }
+.cz-boss-name { font-size: .86em; font-weight: 900; color: #ffd0c8; text-shadow: 0 .08em 0 rgba(30,0,10,.8); white-space: nowrap; }
+.cz-boss-bar { position: relative; width: 12em; height: .8em; border-radius: .5em; overflow: hidden; background: rgba(20,4,12,.75); border: .12em solid var(--ink); }
+.cz-boss-fill { position: absolute; inset: 0; transform-origin: left center; background: linear-gradient(180deg, #ff9a7a, #e8302a 60%, #a8141a); transition: transform .2s ease-out; }
+.cz-boss.show ~ .cz-cache { top: calc(var(--st) + 7.8em); }
+/* end card: the record */
+.cz-end-record { display: flex; flex-direction: column; align-items: center; gap: .1em; margin: -.2em 0 .1em; }
+.cz-end-record[hidden] { display: none; }
+.cz-end-record small { font-size: .7em; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #c9d4ff; }
+.cz-record { font-size: 1em; font-weight: 800; color: #fff; text-shadow: 0 .08em 0 rgba(18,16,60,.7); }
+.cz-record b { color: #fff3a0; font-size: 1.2em; }
+.cz-record-new { position: relative; font-size: 1.25em; font-weight: 900; color: #fff3a0; text-shadow: var(--ol); animation: cz-beat .9s ease-in-out infinite; }
+.cz-record-new .cp-sparkle { position: absolute; width: .9em; height: .9em; }
+.cz-record-new .r1 { left: -1.1em; top: -.2em; } .cz-record-new .r2 { right: -1.1em; top: .3em; }
+.cz-end.cz-lost.cz-new-record .cp-win-confetti { display: block; }
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .cp-worlds-many { font-size: .9em; }
+  .cp-worlds:has(.cp-worlds-many) { font-size: .78em; top: 50%; }
+  .cz-diff { margin-bottom: .45em; font-size: .86em; }
+  .cz-boss { top: calc(var(--st) + 5.3em); font-size: .9em; }
+}
+@media (orientation: portrait) {
+  /* three worlds side by side: picture over the name */
+  .cp-worlds:has(.cp-worlds-many) { top: auto; }
+  .cp-worlds-many .cp-world-pic { width: 100%; }
+  .cp-worlds-many { gap: .3em; padding: .8em .35em .35em; }
+  .cp-worlds-many .cp-world { width: 30vw; max-width: 9em; flex-direction: column; align-items: center; text-align: center; padding: .28em .28em .35em; gap: .25em; }
+  .cp-worlds-many .cp-world-pic { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+  .cp-worlds-many .cp-world-name { font-size: .74em; }
+  .cp-worlds-many .cp-world-badge { font-size: .54em; right: -.3em; }
+  .cz-boss { top: calc(var(--st) + 9.3em); font-size: .9em; }
+  .cz-boss .cz-boss-bar { width: 9em; }
+  .cz-boss.show ~ .cz-cache { top: calc(var(--st) + 12em); }
+}

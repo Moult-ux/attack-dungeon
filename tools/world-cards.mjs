@@ -27,8 +27,10 @@ const VIEWS = {
   cite: { cam: [92, 88, 100, 0, 58, -4], tod: 0.62 },
   // The hamlet square at night, looking toward the watchtower (La Tour du Guet), the hero by the well.
   zombies: { cam: [16, 57.5, 24, -9, 60, -9], tod: 1 },
+  // The cemetery arena at night: graves and jack-o'-lanterns, the obelisk's lantern, the fence and a gate behind.
+  arene: { cam: [13, 54.2, 15, -3, 53, -4], tod: 1 },
 };
-const worlds = String(opt('worlds', 'cite,zombies')).split(',').filter(Boolean);
+const worlds = String(opt('worlds', 'cite,zombies,arene')).split(',').filter(Boolean);
 const [w, h] = String(opt('size', '320x240')).split('x').map(Number);
 const backend = String(opt('backend', 'webgl'));
 const LIMIT = 60 * 1024;

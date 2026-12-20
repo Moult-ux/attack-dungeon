@@ -13,14 +13,17 @@ import { getNoiseTexture } from './util';
 type Node = any;
 
 export function createMist(ctx: GameContext, atmo: Atmosphere): void {
-  if (ctx.world !== 'zombies') return;
-  const isl = ctx.level.islands.find((i) => i.theme === 'cimetiere');
+  // « L'Arène des Zombies »: the same mist over the whole cemetery, thicker along the fence and over the rim outside
+  const arena = ctx.world === 'arene';
+  if (ctx.world !== 'zombies' && !arena) return;
+  const isl = ctx.level.islands.find((i) => i.theme === (arena ? 'arene' : 'cimetiere'));
   if (!isl) return;
   const { u } = atmo;
   const low = ctx.quality.tier === 'low';
-  const layers = low ? [[0.35, isl.flatRadius + 1.5, 1]] : [[0.3, isl.flatRadius + 2, 1], [0.95, isl.flatRadius - 1, 0.55]];
+  const outer = arena ? isl.radius + 1 : isl.flatRadius + 2;
+  const layers = low ? [[0.35, outer - 0.5, 1]] : [[0.3, outer, 1], [0.95, outer - 3, 0.55]];
   const pos: number[] = [], lay: number[] = [], idx: number[] = [];
-  const SEG = low ? 28 : 40, RINGS = 4;
+  const SEG = low ? 28 : 40, RINGS = arena ? 6 : 4;
   for (const [h, R, a] of layers) {
     const base = pos.length / 3;
     pos.push(isl.x, isl.topY + h, isl.z); lay.push(a);
@@ -51,7 +54,9 @@ export function createMist(ctx: GameContext, atmo: Atmosphere): void {
     const n2 = texture(noise, p.mul(0.08).sub(drift.mul(0.05)).add(layer.mul(0.37))).level(float(0)).g;
     const wisps = smoothstep(0.35, 0.8, n1.mul(0.65).add(n2.mul(0.45)));
     const r = p.sub(vec2(isl.x, isl.z)).length();
-    const edge = sstep(isl.flatRadius + 2, isl.flatRadius - 4, r);
+    const edge = arena
+      ? sstep(outer, outer - 3, r).mul(sstep(8, 16, r).mul(0.55).add(0.3)).mul(sstep(17, 22, r).mul(0.6).add(0.7))
+      : sstep(isl.flatRadius + 2, isl.flatRadius - 4, r);
     const nightAmt = u.stars.mul(1.4).clamp(0, 1);
     return wisps.mul(edge).mul(layer).mul(nightAmt).mul(0.42);
   })();

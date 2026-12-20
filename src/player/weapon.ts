@@ -11,6 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { float, normalView, positionViewDirection, sin, texture, time, uniform, vec3 } from 'three/tsl';
 import type { GameContext, WeaponKey } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
 import type { HeroModel } from './heroes/types';
 
 export type WeaponModelKey = Exclude<WeaponKey, 'poings'> | 'carreau';
@@ -70,7 +71,7 @@ export class WeaponInHand {
   private shadows = false;
 
   constructor(private readonly ctx: GameContext) {
-    if (ctx.world !== 'zombies') return;
+    if (!isZombieWorld(ctx.world)) return;
     loadWeaponModels(ctx).then((m) => {
       for (const k of ['epee', 'hache', 'arbalete', 'baton'] as const) {
         const mesh = new THREE.Mesh(m.geometry[k], m.material);

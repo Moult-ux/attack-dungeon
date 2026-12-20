@@ -8,6 +8,7 @@ import {
   Fn, uniform, vec3, float, mix, smoothstep, dot, max, exp, pow, normalize, positionWorld, cameraPosition, fog, length, clamp,
 } from 'three/tsl';
 import type { GameContext } from '../core/types';
+import { isZombieWorld } from '../core/worlds';
 import { lerp } from './util';
 import { sstep } from './tsl';
 
@@ -128,7 +129,7 @@ export function createAtmosphere(ctx: GameContext): Atmosphere {
     ambient: uniform(new THREE.Color()),
     moonDir: uniform(new THREE.Vector3(0, 1, 0)), moon: uniform(0), discDir: uniform(new THREE.Vector3(0, 1, 0)),
   };
-  const night = ctx.world === 'zombies';
+  const night = isZombieWorld(ctx.world);
   const KEYS_USED = night ? NIGHT_KEYS : KEYS;
   const keyColors = toColors(KEYS_USED);
   const moonDir = new THREE.Vector3(...(ctx.level.zombies?.moon ?? [0, 1, 0])).normalize();
