@@ -88,6 +88,9 @@ export class Barrels {
     if (b.fuse < 0) { b.fuse = fuse; this.onLit(); } else b.fuse = Math.min(b.fuse, fuse);
   }
 
+  /** Lightning falls on (x, z): the barrels within `r` m are lit. */
+  zap(x: number, z: number, r: number): void { for (const b of this.list) if (b.present && Math.hypot(b.p[0] - x, b.p[2] - z) < r + R) this.light(b, ARENA.barrel.fuse); }
+
   /** A melee blow from (px, pz) toward `yaw`, `reach` m, half-arc `arc`: lights the barrels it touches. */
   melee(px: number, py: number, pz: number, yaw: number, reach: number, arc: number): void {
     for (const b of this.list) {

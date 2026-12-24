@@ -13,7 +13,8 @@ import { type BvhCollisionWorld, createRayHit } from '../physics';
 import { type ZombieFx } from './fx';
 import { LOOK_COUNTS, ZOMBIE_CAPACITY, type ZombieLook, type ZombiePose } from './look';
 import { Nav } from './nav';
-import { ARENA, KINDS, type KindTuning } from './tuning';
+import type { Boss } from './boss';
+import { ARENA, BOSS, KINDS, type KindTuning } from './tuning';
 
 export type ZombieMode = 'spawn' | 'walk' | 'stun' | 'defeat' | 'cheer' | 'crumble';
 
@@ -64,7 +65,7 @@ export interface HeroInfo {
   touchable: boolean;
 }
 
-const SPAWN_TIME: Record<ZombieSpawn['kind'], number> = { tombe: 1.55, citrouille: 0.95, bord: 1.7, ciel: 1.25 };
+const SPAWN_TIME: Record<ZombieSpawn['kind'], number> = { tombe: 1.55, citrouille: 0.95, bord: 1.7, ciel: 1.25, foudre: BOSS.entrance.time };
 const DEFEAT_TIME = 0.5;
 const GRAVITY = 24;
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
@@ -96,6 +97,9 @@ export class Horde {
   onSpawned: (z: Zombie) => void = () => {};
   /** A giant's slam hits the ground (or it lands from the sky: `landing`). index.ts decides what happens to the hero. */
   onSlam: (z: Zombie, landing: boolean) => void = () => {};
+  /** The boss's own moves, animation and look (his zombie has the kind `foudre`; set by index.ts). */
+  boss: Boss | null = null;
+  private lastHero: HeroInfo | null = null;
   /** Walking speed multiplier (the arena: difficulty and wave). */
   speedScale = 1;
 
@@ -157,6 +161,7 @@ export class Horde {
     if (z.island < 0) z.island = 0;
     z.bridge = -1;
     if (!quick) this.spawnFx(z, true);
+    if (kind === 'foudre') this.boss?.start(z, quick);
     this.onSpawned(z);
     return z;
   }
@@ -179,7 +184,7 @@ export class Horde {
           { life: 0.7, size: 0.16, color: i % 2 ? [2.2, 0.9, 0.08] : [1.2, 0.45, 0.05], drag: 1.2, gravity: 12 });
       }
       fx.smoke.puff(z.sx, z.sy + 0.6, z.sz, 0, 1.2, 0, [0.95, 0.6, 0.25], 1.1, 0.8, { growth: 1.5 });
-    } else if (z.from === 'ciel') {
+    } else if (z.from === 'ciel' || z.from === 'foudre') {
       // nothing where it starts (high in the sky): a dark ring on the ground marks where it will land
     } else if (start) {
       fx.smoke.puff(z.ex, z.ey + 0.1, z.ez, 0, 0.4, 0, [0.6, 0.62, 0.7], 0.6, 0.9);
@@ -202,14 +207,15 @@ export class Horde {
     if (hop / m > 1.5) { z.vy = hop / m; z.grounded = false; }
     if (knock / m > 9) z.tumbleV = -(6 + knock / m * 0.4);
     if (z.hp <= 0) { this.defeat(z, false); return true; }
-    // a giant is never stunned (it would never get to slam); a crouching sauteur loses its leap
-    if (z.kind === 'geant') return false;
+    // a giant or the boss is never stunned (it would never get to attack); a crouching sauteur loses its leap
+    if (z.kind === 'geant' || z.kind === 'foudre') return false;
     z.act = 0;
     z.mode = 'stun'; z.t = 0;
     return false;
   }
 
   hittable(z: Zombie): boolean {
+    if (z.kind === 'foudre' && (z.mode === 'spawn' || this.boss?.away)) return false;
     return z.active && (z.mode === 'walk' || z.mode === 'stun' || z.mode === 'cheer' || (z.mode === 'spawn' && z.from !== 'ciel' && z.t > z.spawnTime * 0.45));
   }
 
@@ -217,6 +223,8 @@ export class Horde {
   chest(z: Zombie, out: THREE.Vector3): THREE.Vector3 { return out.set(z.x, z.y + 0.95 * z.k.scale, z.z); }
 
   private defeat(z: Zombie, fell: boolean): void {
+    // the void does not beat the boss: he comes back in a bolt
+    if (fell && z.kind === 'foudre' && this.boss?.rescue(z, this.lastHero)) return;
     z.mode = 'defeat'; z.t = 0; z.fell = fell;
     z.flash = 1;
     this.onDefeat(z, fell);
@@ -233,6 +241,7 @@ export class Horde {
 
   // ------------------------------------------------------------------ simulation
   update(dt: number, hero: HeroInfo): void {
+    this.lastHero = hero;
     for (const z of this.zombies) if (z.active) this.step(z, dt, hero);
     if (!this.frozen) this.separate(hero);
   }
@@ -281,7 +290,9 @@ export class Horde {
       speed = z.k.speed * this.speedScale;
       if (dist < reach + 0.05 && this.d.y > 0) speed = 0; // touching the hero: stop and swing the arms
       else if (dist < 0.3) speed = 0;
-      if (z.kind === 'sauteur' || z.kind === 'geant') speed = this.special(z, dt, hero, speed);
+      const boss = z.kind === 'foudre' ? this.boss : null;
+      if (boss) speed = boss.step(z, dt, hero, speed); // (he turns by himself when he stands)
+      else if (z.kind === 'sauteur' || z.kind === 'geant') speed = this.special(z, dt, hero, speed);
       if (speed > 0) {
         vx = (dx / dist) * speed; vz = (dz / dist) * speed;
         // walls: slide along whatever is right ahead
@@ -299,13 +310,13 @@ export class Horde {
         if (z.kind === 'rapide') { const j = Math.sin(z.phase * 1.7 + z.seed * 9) * 0.35; const c = Math.cos(j), s = Math.sin(j); const tx = vx * c - vz * s; vz = vx * s + vz * c; vx = tx; }
         const want = Math.atan2(vx, vz);
         z.yaw = wrap(z.yaw + wrap(want - z.yaw) * (1 - Math.exp(-(z.kind === 'rapide' ? 12 : 6) * dt)));
-      } else if (this.d.y > 0) {
+      } else if (this.d.y > 0 && !boss) {
         const want = Math.atan2(hero.x - z.x, hero.z - z.z);
         z.yaw = wrap(z.yaw + wrap(want - z.yaw) * (1 - Math.exp(-8 * dt)));
       }
       // touch
       const hx = hero.x - z.x, hz = hero.z - z.z;
-      if (hero.touchable && z.touchCd <= 0 && Math.hypot(hx, hz) < z.k.radius + 0.5 && Math.abs(hero.y - z.y) < 1.4) {
+      if (!boss && hero.touchable && z.touchCd <= 0 && Math.hypot(hx, hz) < z.k.radius + 0.5 && Math.abs(hero.y - z.y) < 1.4) {
         z.touchCd = 1.0; z.lunge = 1;
         this.onTouch(z);
       }
@@ -520,6 +531,8 @@ export class Horde {
       z.yaw = z.spawnYaw + Math.sin(z.t * 9) * 0.25 * (1 - u);
       z.phase += dt * 8;
       if (Math.random() < dt * 8) this.spawnFx(z, false);
+    } else if (z.from === 'foudre') {
+      this.boss?.stepEntrance(z, u, dt);
     } else if (z.from === 'ciel') {
       // falls from the sky, arms up, faster and faster; a shadow grows on the ground (drawn by draw())
       z.x = z.ex; z.z = z.ez;
@@ -552,6 +565,10 @@ export class Horde {
   }
 
   private stepDefeat(z: Zombie, dt: number): void {
+    if (z.kind === 'foudre' && this.boss) {
+      if (this.boss.stepDefeat(z, dt)) { z.active = false; this.onPop(z); }
+      return;
+    }
     // spin, squash, shrink… pop (in the air too: a thrown zombie keeps flying while it spins)
     z.spin += dt * (14 + z.t * 30);
     z.arms = 2 + Math.sin(z.t * 30) * 0.3;
@@ -605,6 +622,7 @@ export class Horde {
     look.begin();
     for (const z of this.zombies) {
       if (!z.active) continue;
+      if (z.kind === 'foudre' && this.boss) { look.blob(z.x, z.groundY, z.z, 1.15 * z.k.scale * z.k.broad, this.boss.draw(z)); continue; }
       p.x = z.x; p.y = z.y; p.z = z.z;
       p.yaw = z.yaw + z.spin;
       p.phase = z.phase; p.stride = z.stride; p.arms = z.arms; p.flash = z.flash;

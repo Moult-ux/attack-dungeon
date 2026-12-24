@@ -103,13 +103,14 @@ export default async ({ page, shot, ev, frames, log }) => {
   if (parts.includes('vagues')) {
     log('— vagues: endless');
     await fresh();
-    const w = await ev(`[1, 2, 3, 5, 6, 10, 20, 40].map((n) => [n, __zombies.wave(n)])`);
+    const w = await ev(`[1, 2, 3, 5, 6, 10, 15, 20, 25, 40].map((n) => [n, __zombies.wave(n)])`);
     log('       waves', JSON.stringify(w));
     const at = (n) => w.find((e) => e[0] === n)[1];
     check(at(1).normal >= 4 && at(1).sauteur === 0 && at(1).geant === 0, 'wave 1: normals only');
     check(at(3).sauteur > 0, 'sauteurs from wave 3');
-    check(at(5).geant === 1 && at(10).geant === 1 && at(6).geant === 0 && at(20).geant === 2, 'a giant at 5, 10; two at 20');
-    const tot = (o) => o.normal + o.rapide + o.costaud + o.sauteur + o.geant;
+    check(at(5).geant === 1 && at(15).geant === 1 && at(6).geant === 0 && at(25).geant === 2, 'a giant at 5, 15; two at 25');
+    check([10, 20, 40].every((n) => at(n).foudre === 1 && at(n).geant === 0) && at(5).foudre === 0, 'the boss at 10, 20, 40 instead (tools/scenarios/boss.mjs)');
+    const tot = (o) => o.normal + o.rapide + o.costaud + o.sauteur + o.geant + o.foudre;
     check(tot(at(40)) <= 60 && tot(at(6)) > tot(at(1)), 'more zombies as waves go by, capped', `${tot(at(1))} → ${tot(at(6))} → ${tot(at(40))}`);
     await Z('noSpawn(true)');
     await Z('setWave(5)'); await Z('skipCalm()');

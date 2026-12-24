@@ -311,7 +311,7 @@
 .cz-diff-opt:not(.on):active { transform: scale(.94); }
 @media (hover: hover) { .cz-diff-opt:not(.on):hover { background: rgba(255,255,255,.14); } }
 .cz-diff-opt:focus-visible { outline: .16em solid #fff; outline-offset: .1em; }
-/* HUD: the giant's health bar, under the wave plate */
+/* HUD: the giant's or the boss's health bar, under the wave plate */
 .cz-boss {
   position: absolute; left: 50%; top: calc(var(--st) + 5.7em); transform: translateX(-50%); opacity: 0; pointer-events: none;
   display: flex; align-items: center; gap: .5em; padding: .22em .5em .26em .8em; border-radius: 1.2em;
@@ -322,7 +322,7 @@
 .cz-boss-name { font-size: .86em; font-weight: 900; color: #ffd0c8; text-shadow: 0 .08em 0 rgba(30,0,10,.8); white-space: nowrap; }
 .cz-boss-bar { position: relative; width: 12em; height: .8em; border-radius: .5em; overflow: hidden; background: rgba(20,4,12,.75); border: .12em solid var(--ink); }
 .cz-boss-fill { position: absolute; inset: 0; transform-origin: left center; background: linear-gradient(180deg, #ff9a7a, #e8302a 60%, #a8141a); transition: transform .2s ease-out; }
-.cz-boss.show ~ .cz-cache { top: calc(var(--st) + 7.8em); }
+.cz-boss.show ~ .cz-cache { top: calc(var(--st) + 9.4em); }
 /* end card: the record */
 .cz-end-record { display: flex; flex-direction: column; align-items: center; gap: .1em; margin: -.2em 0 .1em; }
 .cz-end-record[hidden] { display: none; }
@@ -339,6 +339,7 @@
   .cp-worlds:has(.cp-worlds-many) { font-size: .78em; top: 50%; }
   .cz-diff { margin-bottom: .45em; font-size: .86em; }
   .cz-boss { top: calc(var(--st) + 5.3em); font-size: .9em; }
+  .cz-boss.show ~ .cz-cache { top: calc(var(--st) + 7.8em); }
 }
 @media (orientation: portrait) {
   /* three worlds side by side: picture over the name */

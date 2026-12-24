@@ -150,7 +150,7 @@ export interface WeaponCache {
 }
 
 /** Where zombies come from. `tombe`: rises out of a grave; `bord`: climbs over the island's edge; `citrouille`: bursts out of a giant pumpkin. */
-export interface ZombieSpawn { id: string; /** `ciel`: falls from the sky (the arena's giant; never in level data) */ kind: 'tombe' | 'bord' | 'citrouille' | 'ciel'; island: string; position: Vec3; /** facing when it appears */ yaw: number }
+export interface ZombieSpawn { id: string; /** `ciel`: falls from the sky (the arena's giant), `foudre`: in a bolt of lightning (the boss); both never in level data */ kind: 'tombe' | 'bord' | 'citrouille' | 'ciel' | 'foudre'; island: string; position: Vec3; /** facing when it appears */ yaw: number }
 
 /** A heart potion on a little stand: +1 heart. Back at the start of every wave. */
 export interface HeartPickup { id: string; island: string; position: Vec3 }
