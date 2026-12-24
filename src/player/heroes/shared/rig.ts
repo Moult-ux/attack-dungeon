@@ -23,6 +23,8 @@ export interface HeroRigOptions {
   gliderScale?: number;
   /** Strength of squash & stretch (1 = the Mage's, 0 = rigid). */
   squash?: number;
+  /** What the hero flies with instead of the shared glider (its own wings). HeroRig drives and disposes it. */
+  glider?: Glider;
   /** Height of the head centre, for the 'head' anchor when no object is bound to it. Default 1.5. */
   headHeight?: number;
 }
@@ -71,7 +73,7 @@ export class HeroRig {
     this.tilt.add(this.lean);
     this.root.add(this.tilt);
 
-    this.glider = createGlider();
+    this.glider = o.glider ?? createGlider();
     this.gliderMount.position.y = -tiltPivot;
     this.gliderMount.scale.setScalar(this.gliderScale);
     this.gliderMount.add(this.glider.group);

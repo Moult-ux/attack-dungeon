@@ -1,7 +1,7 @@
 import { inputBridge } from '../input/bridge';
 import type { WorldKey } from '../core/types';
 import { isZombieWorld } from '../core/worlds';
-import { glideIcon, jumpIcon, mouseIcon, padButtonIcon, starIcon, stickIcon, swipeIcon, updraftIcon, weaponIcon } from './icons';
+import { glideIcon, wingsIcon, jumpIcon, mouseIcon, padButtonIcon, starIcon, stickIcon, swipeIcon, updraftIcon, weaponIcon } from './icons';
 
 export type Device = 'keyboard' | 'touch' | 'gamepad';
 
@@ -37,8 +37,9 @@ export function controlChips(device: Device, world: WorldKey = 'cite'): string {
 
 export type HintId = 'move' | 'look' | 'jump' | 'glideIntro' | 'glide' | 'updraftNear' | 'updraftIn' | 'finale' | 'attack' | 'weapons';
 
-/** In-game contextual hint, worded for the device in hand. */
-export function hintHtml(id: HintId, device: Device): string {
+/** In-game contextual hint, worded for the device in hand; `wings` = the hero flies with its own wings. */
+export function hintHtml(id: HintId, device: Device, wings = false): string {
+  const fly = wings ? 'voler avec tes ailes' : 'planer', flyIcon = wings ? wingsIcon : glideIcon;
   switch (id) {
     case 'move':
       if (device === 'touch') return `${ico(stickIcon())}<span>Pose ton <b>pouce gauche</b> et glisse pour avancer</span>`;
@@ -55,13 +56,13 @@ export function hintHtml(id: HintId, device: Device): string {
       if (device === 'gamepad') return `${ico(padButtonIcon('A'))}<span>pour <b>sauter</b></span>`;
       return `${key('Espace', true)}<span>pour <b>sauter</b></span>`;
     case 'glideIntro':
-      if (device === 'touch') return `${ico(glideIcon)}<span>Saute, puis <b>appuie encore</b> en l'air pour planer</span>`;
-      if (device === 'gamepad') return `${ico(padButtonIcon('A'))}<span>Saute, puis <b>appuie encore</b> en l'air pour planer</span>`;
-      return `${key('Espace', true)}<span>Saute, puis <b>appuie encore</b> en l'air pour planer</span>`;
+      if (device === 'touch') return `${ico(flyIcon)}<span>Saute, puis <b>appuie encore</b> en l'air pour ${fly}</span>`;
+      if (device === 'gamepad') return `${ico(padButtonIcon('A'))}<span>Saute, puis <b>appuie encore</b> en l'air pour ${fly}</span>`;
+      return `${key('Espace', true)}<span>Saute, puis <b>appuie encore</b> en l'air pour ${fly}</span>`;
     case 'glide':
-      if (device === 'touch') return `${ico(glideIcon)}<span>En l'air : <b>appuie</b> pour planer !</span>`;
-      if (device === 'gamepad') return `${ico(padButtonIcon('A'))}<span>En l'air : <b>appuie</b> pour planer !</span>`;
-      return `${key('Espace', true)}<span>En l'air : <b>appuie</b> pour planer !</span>`;
+      if (device === 'touch') return `${ico(flyIcon)}<span>En l'air : <b>appuie</b> pour ${fly} !</span>`;
+      if (device === 'gamepad') return `${ico(padButtonIcon('A'))}<span>En l'air : <b>appuie</b> pour ${fly} !</span>`;
+      return `${key('Espace', true)}<span>En l'air : <b>appuie</b> pour ${fly} !</span>`;
     case 'updraftNear':
       return `${ico(updraftIcon)}<span>Entre dans le <b>courant magique</b> pour t'envoler</span>`;
     case 'updraftIn':

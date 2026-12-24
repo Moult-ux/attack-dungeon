@@ -9,6 +9,7 @@ import { meta as farceur } from './farceur/meta';
 import { meta as sorciere } from './sorciere/meta';
 import { meta as samourai } from './samourai/meta';
 import { meta as poupee } from './poupee/meta';
+import { meta as aile } from './aile/meta';
 
 export interface HeroEntry extends HeroInfo {
   /** Dynamic import: the model's code (and whatever it imports alone) is only fetched when it is chosen. */
@@ -22,13 +23,14 @@ export const HEROES: Record<HeroKey, HeroEntry> = {
   sorciere: { ...sorciere, load: () => import('./sorciere/index') },
   samourai: { ...samourai, load: () => import('./samourai/index') },
   poupee: { ...poupee, load: () => import('./poupee/index') },
+  aile: { ...aile, load: () => import('./aile/index') },
 };
 
 export const HERO_KEYS = Object.keys(HEROES) as HeroKey[];
 /** Le Fidèle (the player's own drawing) is the default; the Mage stays available. */
 export const DEFAULT_HERO: HeroKey = 'fidele';
 /** Catalogue for pickers and `__game.heroes()`. */
-export const HERO_LIST: readonly HeroInfo[] = HERO_KEYS.map((key) => ({ key, name: HEROES[key].name, description: HEROES[key].description }));
+export const HERO_LIST: readonly HeroInfo[] = HERO_KEYS.map((key) => ({ key, name: HEROES[key].name, description: HEROES[key].description, wings: HEROES[key].wings }));
 
 export const isHeroKey = (v: unknown): v is HeroKey => typeof v === 'string' && Object.prototype.hasOwnProperty.call(HEROES, v);
 

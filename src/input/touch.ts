@@ -1,7 +1,8 @@
 import type { GameContext } from '../core/types';
 import { isZombieWorld } from '../core/worlds';
 import { inputBridge } from './bridge';
-import { glideIcon, jumpIcon, weaponIcon } from '../ui/icons';
+import { glideIcon, jumpIcon, weaponIcon, wingsIcon } from '../ui/icons';
+import { heroHasWings } from '../core/wings';
 import './touch.css';
 
 const DEAD = 0.14;            // joystick dead zone (fraction of the radius)
@@ -28,6 +29,16 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
        <span class="cp-jump-ico a">${jumpIcon}</span><span class="cp-jump-ico b">${glideIcon}</span>
        <span class="cp-jump-label">Sauter</span>
      </button>`;
+  let shown = false, shownMode = 0, airTime = 0;
+  // A hero with wings: no glider on the button either.
+  let wings = false;
+  const dressJump = () => {
+    if (heroHasWings(ctx) === wings) return;
+    wings = !wings;
+    layer.querySelector('.cp-jump-ico.b')!.innerHTML = wings ? wingsIcon : glideIcon;
+    shownMode = -1;
+  };
+  ctx.events.on('player:hero', dressJump);
   const zombies = isZombieWorld(ctx.world);
   if (zombies) {
     layer.classList.add('cp-touch-zombies');
@@ -75,10 +86,11 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
       airTime = p.grounded ? 0 : airTime + dt;
       const mode = p.gliding ? 2 : airTime > AIR_DEBOUNCE ? 1 : 0;
       if (mode !== shownMode) {
+        dressJump(); // the first hero arrives after this layer, without an event
         shownMode = mode;
         jumpBtn.classList.toggle('air', mode > 0);
         jumpBtn.classList.toggle('gliding', mode === 2);
-        const label = mode > 0 ? 'Planer' : 'Sauter';
+        const label = mode > 0 ? (wings ? 'Voler' : 'Planer') : 'Sauter';
         jumpLabel.textContent = label;
         jumpBtn.setAttribute('aria-label', label);
       }
@@ -96,7 +108,6 @@ export function createTouch(ctx: GameContext, isActive: () => boolean): TouchSou
       }
     },
   };
-  let shown = false, shownMode = 0, airTime = 0;
 
   const placeJoy = () => { joy.style.transform = `translate3d(${baseX}px,${baseY}px,0)`; };
   const placeKnob = (dx: number, dy: number) => { knob.style.transform = `translate3d(${dx}px,${dy}px,0)`; };

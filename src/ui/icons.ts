@@ -48,6 +48,9 @@ export const jumpIcon = svg(ink(`<path d="M32 6 54 30H41V44H23V30H10Z"/><rect x=
 export const glideIcon = svg(ink(
   `<path d="M32 7 61 31Q52 26 46 33Q39 26 32 33Q25 26 18 33Q12 26 3 31Z"/><circle cx="32" cy="50" r="6"/>`,
   `<path d="M24 31 32 46 40 31" fill="none" stroke="var(--ink)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`), 'cp-ico-glide');
+/** Flight of a hero with wings: a pair of bat wings, no glider. */
+export const wingsIcon = svg(ink(
+  `<path d="M32 24 36 18Q46 8 61 12Q55 20 57 31Q51 28 47 36Q42 32 38 41Q35 38 32 46Q29 38 26 41Q22 32 17 36Q13 28 7 31Q9 20 3 12Q18 8 28 18Z"/>`), 'cp-ico-glide');
 
 export const mouseIcon = svg(
   `<rect x="17" y="6" width="30" height="52" rx="15" fill="#fff" stroke="var(--ink)" stroke-width="6"/>

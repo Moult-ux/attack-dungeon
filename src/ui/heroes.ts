@@ -54,6 +54,8 @@ export function createHeroPicker(ctx: GameContext, opts: HeroPickerOptions): Her
   // five or more: cards in two rows of three (one row of small faces in portrait); in the pause menu, faces only,
   // the chosen one's name beside its face
   if (buttons.length > 4) group.classList.add('cp-lots');
+  // seven or eight: rows of four, a little smaller
+  if (buttons.length > 6) group.classList.add('cp-crowd');
 
   const choose = (key: HeroKey) => {
     opts.onUse?.();
