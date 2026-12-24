@@ -12,8 +12,8 @@
  *  2. second launch, online;
  *  3. offline (the web server is STOPPED): the Cité, the zombie world and the arena still open;
  *  4. update: a new version downloads in the background, and applies at the next launch, alone in the cache;
- *  5. repair: an app installed with the first service worker (which cannot open any more) heals once this build is online,
- *     with or without a game of the old version still open in a tab.
+ *  5. repair: an app installed with the first service worker (which cannot open any more) opens again at the 2nd launch once
+ *     this build is online, even when it is closed after 4 s with none of the new files downloaded; then it updates.
  * Works on a copy of dist/.
  */
 import { createRequire } from 'node:module';
@@ -36,10 +36,11 @@ const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if 
 
 // ---- the host ----
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.glb': 'model/gltf-binary', '.webmanifest': 'application/manifest+json' };
-let server = null;
+let server = null, stalled = false; // stalled: a network too slow to deliver anything but the page and sw.js
 async function online() {
   server = createServer((req, res) => {
     const { pathname, search } = new URL(req.url, base);
+    if (stalled && pathname !== '/' && pathname !== '/sw.js') return;
     if (pathname === '/index.html') { res.writeHead(307, { Location: '/' + search }).end(); return; }
     const file = resolve(site, '.' + decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
     if (!file.startsWith(site + sep) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return; }
@@ -173,39 +174,45 @@ try {
   await quit();
 
   // 5 — repair of the installs made with the first service worker
-  for (const tab of [false, true]) {
-    const label = tab ? 'repair (old game open in a tab)' : 'repair';
-    const profile = tab ? 'broken-tab' : 'broken';
-    putOnline(mark('first'), firstSw);
-    await start(profile);
-    err = await open();
-    await installed(files.length);
-    if (!tab) { await quit(); await start(profile); }
-    const app = tab ? await context.newPage() : page;
-    err = await open('', app);
-    ok(/ERR_FAILED/.test(err), `${label}: the old version is broken as on the phones (${err})`);
+  putOnline(mark('first'), firstSw);
+  await start('broken');
+  err = await open();
+  await installed(files.length);
+  await quit();
+  await start('broken');
+  err = await open();
+  ok(/ERR_FAILED/.test(err), `repair: the old version is broken as on the phones (${err})`);
+  await quit();
 
-    putOnline(newHtml, newSw);
-    t = Date.now();
-    // What a person does: open the app, see it fail, open it again.
-    let tries = 0;
-    do {
-      tries++;
-      if (!tab) { await quit(); await start(profile); }
-      err = await open('', tab ? app : page);
-      if (err) await new Promise((r) => setTimeout(r, 5000));
-    } while (err && tries < 6);
-    const cur = tab ? app : page;
-    ok(!err && await version(cur) === 'this build', `${label}: opens again at launch ${tries} after the new version went online ${err}`);
-    if (tab) ok(await version() === 'first' && await page.evaluate((fs) => Promise.all(fs.map((f) => fetch(f).then((r) => r.ok))).then((a) => a.every(Boolean)), files.filter((f) => f !== './')), `${label}: the old game was not reloaded and still finds its files`);
-    await quit();
-    await offline();
-    await start(profile);
-    err = await open();
-    ok(!err && await version() === 'this build', `${label}: then opens offline ${err}`);
-    await quit();
-    await online();
-  }
+  putOnline(newHtml, newSw);
+  stalled = true;
+  await start('broken');
+  err = await open();
+  ok(/ERR_FAILED/.test(err), 'repair: the first launch after the new version went online still fails');
+  await new Promise((r) => setTimeout(r, 4000));
+  await quit();
+  await start('broken');
+  err = await open();
+  ok(!err && await version() === 'first', `repair: opens again at launch 2, closed after 4 s, no new file downloaded ${err}`);
+  await quit();
+  stalled = false;
+  await start('broken');
+  err = await open();
+  await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())).catch(() => {});
+  await until('the new version is downloaded', async () => await version() === 'this build' || await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting)));
+  await quit();
+  await start('broken');
+  await page.goto(startUrl);
+  await until('repair: updated', async () => await version() === 'this build');
+  await ready();
+  await installed(files.length);
+  ok(true, 'repair: then runs the new version, old cache removed');
+  await quit();
+  await offline();
+  await start('broken');
+  err = await open();
+  ok(!err && await version() === 'this build', `repair: then opens offline ${err}`);
+  await quit();
 } catch (e) {
   ok(false, String(e?.stack ?? e) + '\n  ' + problems.join('\n  ') + '\n  boot: ' + (await page?.textContent('#boot-text', { timeout: 1000 }).catch(() => '?')));
 } finally {

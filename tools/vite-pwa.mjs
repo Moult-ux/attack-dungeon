@@ -75,16 +75,19 @@ const PAGE = './';
 // whatever a host redirects anyway is rebuilt as a plain response.
 const plain = (r) => r.redirected ? new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') ?? '' } }) : r;
 
-// Caches of older versions, and whether one of them holds such a redirected page (that install can no longer open).
-async function olderCaches() {
-  const keys = (await caches.keys()).filter((k) => k.startsWith('cite-perchee-') && k !== CACHE);
-  const broken = [];
-  for (const k of keys) if ((await (await caches.open(k)).match('index.html', { ignoreVary: true }))?.redirected) broken.push(k);
-  return { keys, broken };
+// Installs made with the first version hold such a redirected page and can no longer open. Mended on the spot, from their
+// own copy: the next launch works, on the old version, even if the app is closed before the new files are downloaded.
+async function mendOlder() {
+  for (const k of await caches.keys()) {
+    if (!k.startsWith('cite-perchee-') || k === CACHE) continue;
+    const c = await caches.open(k), r = await c.match('index.html', { ignoreVary: true });
+    if (r?.redirected) await c.put('index.html', new Response(await r.blob(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+  }
 }
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
+    await mendOlder().catch(() => {});
     // cache: 'reload' skips the HTTP cache, so an unhashed file (kit.glb…) is never stored stale. All files or nothing.
     const got = await Promise.all(FILES.map(async (f) => {
       const r = await fetch(new Request(f, { cache: 'reload' }));
@@ -93,21 +96,12 @@ self.addEventListener('install', (e) => {
     }));
     const cache = await caches.open(CACHE);
     await Promise.all(got.map(([f, r]) => cache.put(f, r)));
-    // Repairing a broken install cannot wait for the next launch: that launch would fail too.
-    if ((await olderCaches()).broken.length) await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    const { keys, broken } = await olderCaches();
-    const playing = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).length > 0;
-    for (const k of keys) {
-      // A repair may happen while a game of the old version is still running in a tab: leave it its files (they go with the
-      // next update), only the bad page is removed.
-      if (playing && broken.includes(k)) await (await caches.open(k)).delete('index.html', { ignoreVary: true });
-      else await caches.delete(k);
-    }
+    for (const k of await caches.keys()) if (k.startsWith('cite-perchee-') && k !== CACHE) await caches.delete(k);
     await self.clients.claim();
   })());
 });
@@ -125,8 +119,6 @@ self.addEventListener('fetch', (e) => {
     // "Vary: Origin" would otherwise never match the copies stored at install.
     const hit = req.mode === 'navigate' ? await cache.match(PAGE, { ignoreVary: true }) : await cache.match(req, { ignoreSearch: true, ignoreVary: true });
     if (hit) return hit;
-    // A tab still running an older version (see 'activate') finds its own files here.
-    if (req.mode !== 'navigate') { const old = await caches.match(req, { ignoreSearch: true, ignoreVary: true }); if (old) return old; }
     return fetch(req);
   })());
 });

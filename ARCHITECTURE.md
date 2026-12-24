@@ -253,7 +253,8 @@ The save of the installed app is its own `localStorage` (the cloud save only exi
 
 The page is stored as `./`, never as `index.html`: Cloudflare redirects `/index.html` to `/`, and a browser refuses a
 redirected response for a page (`net::ERR_FAILED`). The first version did that: the app opened once, then never again. Such
-an install heals after the next deploy: its first launch still fails but downloads the new version, which takes over at once.
+an install heals after the next deploy: its first launch still fails, but the new service worker first mends the stored page
+(`mendOlder`), so the next launch opens even if the download of the new files was cut short.
 
 Check: `npm run build && node tools/pwa-check.mjs`. Real relaunches against a server that redirects like Cloudflare
 (`vite preview` does not): install, second launch, offline in every world, update, repair of a broken install.
