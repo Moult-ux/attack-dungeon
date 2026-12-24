@@ -8,6 +8,7 @@
  * The service worker is written after the build (closeBundle) with the list of files and a version made from their
  * bytes: any change to any file makes a new sw.js, which the browser downloads in the background; src/core/pwa.ts
  * switches to it at the next launch, never in the middle of a game.
+ * Check with tools/pwa-check.mjs, whose server answers like Cloudflare (vite preview does not redirect /index.html).
  */
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -67,14 +68,46 @@ function serviceWorker(version, files) {
 const CACHE = 'cite-perchee-${version}';
 const FILES = ${JSON.stringify(files)};
 
+const PAGE = './';
+
+// Cloudflare answers /index.html with a redirect to /, and a browser REFUSES a redirected response for a page
+// (net::ERR_FAILED: the app opened once, then never again). So the page is stored under its real address, './', and
+// whatever a host redirects anyway is rebuilt as a plain response.
+const plain = (r) => r.redirected ? new Response(r.body, { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') ?? '' } }) : r;
+
+// Caches of older versions, and whether one of them holds such a redirected page (that install can no longer open).
+async function olderCaches() {
+  const keys = (await caches.keys()).filter((k) => k.startsWith('cite-perchee-') && k !== CACHE);
+  const broken = [];
+  for (const k of keys) if ((await (await caches.open(k)).match('index.html', { ignoreVary: true }))?.redirected) broken.push(k);
+  return { keys, broken };
+}
+
 self.addEventListener('install', (e) => {
-  // cache: 'reload' skips the HTTP cache, so an unhashed file (kit.glb…) is never stored stale.
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+  e.waitUntil((async () => {
+    // cache: 'reload' skips the HTTP cache, so an unhashed file (kit.glb…) is never stored stale. All files or nothing.
+    const got = await Promise.all(FILES.map(async (f) => {
+      const r = await fetch(new Request(f, { cache: 'reload' }));
+      if (!r.ok) throw new Error(f + ': ' + r.status);
+      return [f, plain(r)];
+    }));
+    const cache = await caches.open(CACHE);
+    await Promise.all(got.map(([f, r]) => cache.put(f, r)));
+    // Repairing a broken install cannot wait for the next launch: that launch would fail too.
+    if ((await olderCaches()).broken.length) await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('cite-perchee-') && k !== CACHE) await caches.delete(k);
+    const { keys, broken } = await olderCaches();
+    const playing = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).length > 0;
+    for (const k of keys) {
+      // A repair may happen while a game of the old version is still running in a tab: leave it its files (they go with the
+      // next update), only the bad page is removed.
+      if (playing && broken.includes(k)) await (await caches.open(k)).delete('index.html', { ignoreVary: true });
+      else await caches.delete(k);
+    }
     await self.clients.claim();
   })());
 });
@@ -87,11 +120,13 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    // Pages (with or without ?monde=…) are always the cached index.html: instant start, works offline.
+    // Pages (with or without ?monde=…) are always the cached PAGE: instant start, works offline.
     // ignoreVary: the game's scripts are requested in CORS mode (with an Origin header); a host answering
     // "Vary: Origin" would otherwise never match the copies stored at install.
-    const hit = req.mode === 'navigate' ? await cache.match('index.html', { ignoreVary: true }) : await cache.match(req, { ignoreSearch: true, ignoreVary: true });
+    const hit = req.mode === 'navigate' ? await cache.match(PAGE, { ignoreVary: true }) : await cache.match(req, { ignoreSearch: true, ignoreVary: true });
     if (hit) return hit;
+    // A tab still running an older version (see 'activate') finds its own files here.
+    if (req.mode !== 'navigate') { const old = await caches.match(req, { ignoreSearch: true, ignoreVary: true }); if (old) return old; }
     return fetch(req);
   })());
 });
@@ -125,10 +160,12 @@ export function pwa() {
       writeFileSync(join(outDir, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
       writeFileSync(join(outDir, '_headers'), HEADERS);
       const files = walk(outDir).map((p) => relative(outDir, p).split(sep).join('/')).filter((f) => !SKIP.has(f)).sort();
-      const hash = createHash('sha256').update(serviceWorker('', files));
+      // The page is fetched as './' (see PAGE in the service worker), never as index.html.
+      const urls = files.map((f) => (f === 'index.html' ? './' : f));
+      const hash = createHash('sha256').update(serviceWorker('', urls));
       for (const f of files) hash.update(f).update(readFileSync(join(outDir, f)));
       const version = hash.digest('hex').slice(0, 12);
-      writeFileSync(join(outDir, 'sw.js'), serviceWorker(version, files));
+      writeFileSync(join(outDir, 'sw.js'), serviceWorker(version, urls));
       console.log(`pwa: sw.js ${version}, ${files.length} files precached`);
     },
   };
