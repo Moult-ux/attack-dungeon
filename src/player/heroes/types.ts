@@ -153,6 +153,8 @@ export interface HeroModel {
   readonly weaponMount?: THREE.Object3D;
   /** True for a hero that floats instead of walking (the ghosts): no dust kicked up by its steps. */
   readonly floating?: boolean;
+  /** True for a hero whose hands stay free in flight (own wings): the weapon in hand stays drawn while gliding. */
+  readonly handsFree?: boolean;
   /** 0 = glider folded (hidden) … 1 = fully open; may overshoot 1 while it pops. Trails only stream above 0.8. */
   readonly gliderAmount: number;
   /**

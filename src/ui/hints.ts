@@ -1,5 +1,6 @@
 import type { GameContext } from '../core/types';
 import { isZombieWorld } from '../core/worlds';
+import { heroHasWings } from '../core/wings';
 import { inputBridge } from '../input/bridge';
 import { h } from './dom';
 import { hintHtml, type Device, type HintId } from './controls';
@@ -32,6 +33,7 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
     timed = 'updraftIn'; timedLeft = 3.6;
   });
 
+  ctx.events.on('player:hero', () => { curDevice = null; }); // reworded for a hero with wings
   // What the current wording was rendered for (re-render when any of it changes; no per-frame strings).
   let curDevice: Device | null = null, curLocked = false, curRefused = false, curKeyUp = '';
 
@@ -41,7 +43,7 @@ export function createHints(ctx: GameContext, root: HTMLElement) {
     if (id !== current) shownFor = 0;
     current = id; curDevice = device; curLocked = locked; curRefused = refused; curKeyUp = keyUp;
     if (id) {
-      inner.innerHTML = hintHtml(id, device);
+      inner.innerHTML = hintHtml(id, device, heroHasWings(ctx));
       el.classList.add('show');
       el.dataset.hint = id;
     } else {

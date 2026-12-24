@@ -77,7 +77,7 @@ export default async ({ page, shot, ev, sleep, frames, info, log, context }) => 
   let sawAir = false, label = '';
   for (let k = 0; k < 40; k++) {
     const s = await ev(`({ g: __game.ctx.player.grounded, label: document.querySelector('.cp-jump').innerText.trim() })`);
-    if (!s.g) { sawAir = true; label = s.label || label; if (/planer/i.test(s.label)) break; }
+    if (!s.g) { sawAir = true; label = s.label || label; if (/planer|voler/i.test(s.label)) break; }
     else if (sawAir) break;
     await frames(1);
   }
@@ -85,7 +85,7 @@ export default async ({ page, shot, ev, sleep, frames, info, log, context }) => 
   await frames(20);
   const tev = await ev(`__tev`);
   check('jump button makes the hero jump', tev.some((e) => e[0] === 'player:jump') && sawAir, JSON.stringify(tev));
-  check('button label switches to Planer in the air', /planer/i.test(label), `label in the air: "${label}"`);
+  check('button label switches to Planer (Voler for a hero with wings) in the air', /planer|voler/i.test(label), `label in the air: "${label}"`);
 
   // ---- jump then press again in the air and hold: glider opens; release: closes (hold-to-glide)
   await ev(`__game.teleport(-8, 90.05, -3.4, 0); __tev.length = 0`);

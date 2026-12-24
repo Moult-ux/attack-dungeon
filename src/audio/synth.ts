@@ -207,6 +207,16 @@ export class Synth {
     }
   }
 
+  /** A hero's own wings: three beats of leather to take off, a soft fold to land. */
+  wings(open: boolean, when = 0): void {
+    if (open) {
+      [0, 0.42, 0.88].forEach((d, i) => {
+        this.puff('lowpass', 260, 1050, 0.7, when + d, 0.2, 0.26 - 0.06 * i, 0.06);
+        this.tone('sine', 120, 58, when + d + 0.05, 0.16, 0.12 - 0.03 * i, 0.02);
+      });
+    } else this.puff('lowpass', 900, 220, 0.7, when, 0.22, 0.12, 0.03);
+  }
+
   jump(when = 0): void {
     this.tone('sine', 250, 470, when, 0.11, 0.06, 0.01);
     this.puff('bandpass', 700, 1500, 0.8, when, 0.12, 0.035, 0.02);

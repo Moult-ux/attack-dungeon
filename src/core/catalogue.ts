@@ -103,7 +103,7 @@ interface ItemBase {
 }
 export interface VoileItem extends ItemBase { kind: 'voile'; key: VoileId; palette: VoilePalette }
 export interface SillageItem extends ItemBase { kind: 'sillage'; key: SillageId; style: SillageStyle }
-export interface PowerItem extends ItemBase { kind: 'pouvoir'; key: PowerId; effect: PowerEffect; /** Toast shown once after buying: how to use it. */ howTo: string }
+export interface PowerItem extends ItemBase { kind: 'pouvoir'; key: PowerId; effect: PowerEffect; /** Toast shown once after buying: how to use it. */ howTo: string; /** The same for a hero who flies with its own wings (no glider). */ howToWings?: string }
 export interface FeteItem extends ItemBase { kind: 'fete'; key: FeteId; /** Rockets fired over the Marché. */ rockets: number }
 export type Item = VoileItem | SillageItem | PowerItem | FeteItem;
 
@@ -205,11 +205,13 @@ export const CATALOGUE: readonly Item[] = [
     id: 'pouvoir:plume', kind: 'pouvoir', key: 'plume', name: 'Plume de nuage', description: 'Tu planes plus longtemps.',
     price: 90, rarity: 'epique', source: 'boutique', effect: { glideSink: 0.75 },
     howTo: 'Ton planeur descend moins vite : tu vas plus loin !',
+    howToWings: 'Tu descends moins vite : tu voles plus loin !',
   },
   {
     id: 'pouvoir:double-saut', kind: 'pouvoir', key: 'double-saut', name: 'Double saut', description: 'Un deuxième saut, en plein ciel.',
     price: 140, rarity: 'legendaire', source: 'boutique', effect: { airJumps: 1 },
     howTo: 'En l’air, appuie encore pour sauter. Une troisième fois : le planeur !',
+    howToWings: 'En l’air, appuie encore pour sauter. Une troisième fois : tes ailes !',
   },
 
   // ------------------------------------------------------------ fête (the endless coin sink)

@@ -59,6 +59,10 @@ cheering, timeOfDay) and calls `hero.update(frame)`; the effects then ask `hero.
   + inverted-hull ink outline), a 512² canvas atlas for the face and cloth folds; 1.85 m, 2 draw calls, 11.7 k triangles
   (both passes). Its title pose is the drawing's pointing pose; the same pose is an idle flourish in play.
   Then **`mage` — « Le Mage »**, the original KayKit hero (glTF, 1 skinned mesh, 4.5 k triangles), kept as a choice.
+  **`aile` — « L’Ailé »** (provisional name), a drawing too, modelled in code on Le Fidèle's skeleton plus bones of its
+  own (wings, tail, scythe, sun-wheel). `HeroInfo.wings`: he flies with his own wings. `aile/wings.ts` implements the
+  `Glider` calls and is given to `HeroRig` in place of the shared glider, so the flight, the trails and the swap are
+  everyone's; hints, touch button, sounds and the owl ask `heroHasWings(ctx)` (`core/wings.ts`) and never name a glider.
 - Layout: `heroes/index.ts` = registry (`HEROES`, lazy `import()` per hero → one chunk each); `heroes/<key>/meta.ts`
   (key, French name, one-line French description — always loaded) and `heroes/<key>/index.ts`
   (`export async function createHero(ctx): Promise<HeroModel>` — lazy). Keys are the `HeroKey` union in

@@ -112,7 +112,7 @@ export class WeaponInHand {
       if (mount) for (const m of this.meshes.values()) mount.add(m);
     }
     // Folded away while the wing is open: the hands hold its grips.
-    const want = weapon && weapon !== 'poings' && hero.gliderAmount < 0.25 ? weapon : null;
+    const want = weapon && weapon !== 'poings' && (hero.handsFree || hero.gliderAmount < 0.25) ? weapon : null;
     if (want === this.shown) return;
     if (this.shown) this.meshes.get(this.shown)!.visible = false;
     if (want) this.meshes.get(want)!.visible = true;

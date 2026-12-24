@@ -5,6 +5,7 @@
  */
 import type { GameContext, GameModule } from '../core/types';
 import { isZombieWorld } from '../core/worlds';
+import { heroHasWings } from '../core/wings';
 import { Synth } from './synth';
 
 let synth: Synth | null = null;
@@ -177,7 +178,7 @@ export const audioModule: GameModule = {
     ev.on('crystal:collected', (e) => play((s) => s.chime(e.count, e.total)));
     ev.on('player:jump', (e) => play((s) => (e.air ? s.airJump() : s.jump())));
     ev.on('player:land', (e) => play((s) => s.thump(e.speed)));
-    ev.on('player:glide', (e) => play((s) => s.whoosh(e.on)));
+    ev.on('player:glide', (e) => play((s) => (heroHasWings(ctx) ? s.wings(e.on) : s.whoosh(e.on))));
     ev.on('player:updraft', () => play((s) => s.updraft()));
     ev.on('player:fall', () => play((s) => s.fall()));
     ev.on('player:respawn', () => play((s) => s.respawn(0.15)));

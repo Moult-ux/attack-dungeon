@@ -9,7 +9,8 @@
  */
 import * as THREE from 'three/webgpu';
 import type { GameContext } from '../../core/types';
-import { CATALOGUE, DEFAULT_SILLAGE, DEFAULT_VOILE, RARITIES, type Item, type ItemId } from '../../core/catalogue';
+import { heroHasWings } from '../../core/wings';
+import { CATALOGUE, DEFAULT_SILLAGE, DEFAULT_VOILE, RARITIES, type Item, type ItemId, type PowerItem } from '../../core/catalogue';
 import { CHEST_TIERS } from '../../core/level';
 import { button, displayText, h } from '../dom';
 import { checkIcon, chestIcon, closeIcon, coinIcon, colored, itemColors, owlIcon, swatch, tabIcons } from './art';
@@ -41,6 +42,7 @@ export const LINES = {
   hidden: 'Celui-là se cache dans un coffre royal !',
   feu: 'Ferme la boutique et regarde le ciel !',
   off: 'D’accord, je le range.',
+  wings: 'Toi, tu voles avec tes ailes ! Cette voile servira à tes autres héros.',
   bag: 'Choisis ce que tu portes.',
 };
 
@@ -243,6 +245,10 @@ export function createShopScreen(ctx: GameContext, onClose: () => void): ShopScr
   const owned = (item: Item) => !item.repeatable && eco.owns(item.id);
   const isStarter = (item: Item) => item.source === 'depart';
 
+  // A hero with its own wings wears no sail: the owl says so, and nothing speaks of a glider.
+  const how = (item: PowerItem) => (item.howToWings && heroHasWings(ctx) ? item.howToWings : item.howTo);
+  const suits = (item: Item) => (item.kind !== 'voile' ? LINES.suitsM : heroHasWings(ctx) ? LINES.wings : LINES.suitsF);
+
   // ---------------------------------------------------------------- owl
   let sayTimer = 0;
   function say(text: string, mood?: 'happy' | 'tilt'): void {
@@ -302,16 +308,16 @@ export function createShopScreen(ctx: GameContext, onClose: () => void): ShopScr
     if (isHidden(item)) { say(LINES.hidden, 'tilt'); return; }
     if (item.kind === 'voile' || item.kind === 'sillage') {
       if (owned(item)) {
-        if (!worn(item)) { eco.equip(item.id); say(item.kind === 'voile' ? LINES.suitsF : LINES.suitsM, 'happy'); }
+        if (!worn(item)) { eco.equip(item.id); say(suits(item), 'happy'); }
         else if (mode === 'shop') eco.preview(null);
       } else if (mode === 'shop') {
         eco.preview(item.id);
-        if (strong && was) act(); else say(LINES.tryOn);
+        if (strong && was) act(); else say(item.kind === 'voile' && heroHasWings(ctx) ? LINES.wings : LINES.tryOn);
       }
       return;
     }
     if (strong && was) { act(); return; }
-    if (item.kind === 'pouvoir') say(owned(item) ? item.howTo : item.description);
+    if (item.kind === 'pouvoir') say(owned(item) ? how(item) : item.description);
     else if (mode === 'shop') say(item.description);
   }
 
@@ -346,12 +352,12 @@ export function createShopScreen(ctx: GameContext, onClose: () => void): ShopScr
     if (item.kind === 'pouvoir') {
       const on = !eco.loadout.powers.has(item.key);
       eco.setPower(item.key, on);
-      say(on ? item.howTo : LINES.off, on ? 'happy' : undefined);
+      say(on ? how(item) : LINES.off, on ? 'happy' : undefined);
       return;
     }
     if ((item.kind === 'voile' || item.kind === 'sillage') && !worn(item)) {
       eco.equip(id);
-      say(item.kind === 'voile' ? LINES.suitsF : LINES.suitsM, 'happy');
+      say(suits(item), 'happy');
     }
   }
 
@@ -481,7 +487,7 @@ export function createShopScreen(ctx: GameContext, onClose: () => void): ShopScr
       return;
     }
     nameEl.textContent = item.name;
-    descEl.textContent = item.kind === 'pouvoir' && owned(item) ? item.howTo : item.description;
+    descEl.textContent = item.kind === 'pouvoir' && owned(item) ? how(item) : item.description;
     if (!owned(item)) {
       if (mode !== 'shop') { actLabel.textContent = 'À la boutique'; actBtn.classList.add('locked'); return; }
       const missing = item.price - coins;
@@ -546,7 +552,7 @@ export function createShopScreen(ctx: GameContext, onClose: () => void): ShopScr
     try { navigator.vibrate?.(30); } catch { /* not allowed */ }
     if (item.kind === 'fete') { say(LINES.feu, 'happy'); return; }
     say(LINES.bought, 'happy');
-    const follow = item.kind === 'pouvoir' ? item.howTo : item.kind === 'voile' ? LINES.suitsF : LINES.suitsM;
+    const follow = item.kind === 'pouvoir' ? how(item) : suits(item);
     clearTimeout(sayTimer);
     sayTimer = window.setTimeout(() => { if (isOpen) say(follow); }, 1900);
   }

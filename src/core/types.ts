@@ -70,7 +70,7 @@ export interface CollisionWorld {
 
 // ---------------------------------------------------------------- player
 /** The playable hero models. One directory per key under `src/player/heroes/` (see `heroes/types.ts`). */
-export type HeroKey = 'fidele' | 'mage' | 'farceur' | 'sorciere' | 'samourai' | 'poupee';
+export type HeroKey = 'fidele' | 'mage' | 'farceur' | 'sorciere' | 'samourai' | 'poupee' | 'aile';
 
 /** What a hero picker needs to show. Text is French (user-facing). */
 export interface HeroInfo {
@@ -79,6 +79,8 @@ export interface HeroInfo {
   name: string;
   /** One line. */
   description: string;
+  /** Flies with its own wings: no glider is drawn, and the interface and the sounds speak of wings. */
+  wings?: boolean;
 }
 
 export interface PlayerState {
