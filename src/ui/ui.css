@@ -490,6 +490,7 @@
   .cp-crowd .cp-hero { width: 2.85em; }
   .cp-crowd .cp-hero-pic { width: 2.55em; height: 2.55em; border-radius: .7em; }
   .cp-crowd .cp-hero-name { font-size: .68em; }
+  .cp-crowd .cp-hero:last-child .cp-hero-name { align-self: flex-end; }
   .cp-root:not(.cp-playing) .cp-rotate { bottom: calc(var(--sb) + .35em); }
   .cp-logo { width: min(37em, 92vw, 46vh); }
   .cp-title .cp-controls { flex-wrap: nowrap; gap: .4em; }

@@ -3,7 +3,7 @@
  * Portraits of the heroes for the hero picker (title screen and pause menu): head and shoulders of the real model,
  * rendered in the game's studio with the game's shading, cut out on a transparent background.
  *
- *   node tools/hero-portraits.mjs [--heroes fidele,mage,farceur,sorciere,samourai,poupee,aile] [--size 300] [--backend webgl|webgpu]
+ *   node tools/hero-portraits.mjs [--heroes fidele,mage,farceur,sorciere,samourai,poupee,canonnier,aile] [--size 300] [--backend webgl|webgpu]
  *
  * Writes public/assets/ui/heros-<key>.png (palette PNG, must stay ≤ 60 kB). Re-run it whenever a hero's look changes.
  * Fails on any console error or warning, like tools/shot.mjs, which it runs once per hero.
@@ -17,10 +17,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const argv = process.argv.slice(2);
 const opt = (name, def) => { const i = argv.indexOf(`--${name}`); return i < 0 ? def : argv[i + 1]; };
-const heroes = String(opt('heroes', 'fidele,mage,farceur,sorciere,samourai,poupee,aile')).split(',').filter(Boolean);
+const heroes = String(opt('heroes', 'fidele,mage,farceur,sorciere,samourai,poupee,canonnier,aile')).split(',').filter(Boolean);
 const size = +opt('size', 300);
 /** Share of the hero's height the square picture covers, from the top down (the Mage's hat is tall). */
-const SPAN = { fidele: 0.56, mage: 0.8, farceur: 0.5, sorciere: 0.58, samourai: 0.52, poupee: 0.55, aile: 0.55 };
+const SPAN = { fidele: 0.56, mage: 0.8, farceur: 0.5, sorciere: 0.58, samourai: 0.52, poupee: 0.55, canonnier: 0.52, aile: 0.55 };
 const backend = String(opt('backend', 'webgl'));
 const LIMIT = 60 * 1024;
 

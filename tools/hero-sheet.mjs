@@ -6,7 +6,7 @@
  *
  *   node tools/hero-sheet.mjs --hero <key> --out shots/<dir>/<name>.png [options]
  *
- *   --hero fidele|mage|farceur       which hero (default fidele)
+ *   --hero fidele|mage|farceur|…     which hero (default fidele)
  *   --out file.png             the sheet. The ten cells are also saved one by one in <file>.cells/ (full resolution)
  *   --backend webgl|webgpu     default webgl. Check both: a phone uses WebGPU when it can, WebGL2 otherwise
  *   --tod 0|0.7|1              time of day: 0 midday (default) · 0.7 golden hour · 1 dusk

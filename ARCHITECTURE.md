@@ -59,6 +59,10 @@ cheering, timeOfDay) and calls `hero.update(frame)`; the effects then ask `hero.
   + inverted-hull ink outline), a 512² canvas atlas for the face and cloth folds; 1.85 m, 2 draw calls, 11.7 k triangles
   (both passes). Its title pose is the drawing's pointing pose; the same pose is an idle flourish in play.
   Then **`mage` — « Le Mage »**, the original KayKit hero (glTF, 1 skinned mesh, 4.5 k triangles), kept as a choice.
+  Then `farceur`, `sorciere`, `samourai`, `poupee` and **`canonnier` — « Le Canonnier »** (provisional name), from the
+  player's other drawings, in code like Le Fidèle. Le Canonnier carries a gun in each hand: his bare-handed attack looks
+  like a shot (muzzle flame + white darts, 8 extra bones) but is the same blow as everyone's; a found weapon takes his
+  right hand and the blaster goes on his back; both guns do while he glides.
   **`aile` — « L’Ailé »** (provisional name), a drawing too, modelled in code on Le Fidèle's skeleton plus bones of its
   own (wings, tail, scythe, sun-wheel). `HeroInfo.wings`: he flies with his own wings. `aile/wings.ts` implements the
   `Glider` calls and is given to `HeroRig` in place of the shared glider, so the flight, the trails and the swap are
