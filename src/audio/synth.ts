@@ -597,6 +597,44 @@ export class Synth {
     this.puff('lowpass', 700, 60, 0.6, when, big ? 1.2 : 0.8, 0.4, 0.01, 1);
   }
 
+  // ---- the boss (Cornéclair): `k` 0…1 = loudness (nearness)
+  /** A deep growling roar, more grumpy than frightening. */
+  bossRoar(when = 0, k = 1): void {
+    this.tone('sawtooth', 130, 58, when, 1.1, 0.13 * k, 0.12);
+    this.tone('square', 97, 46, when + 0.05, 1.0, 0.07 * k, 0.15);
+    this.puff('bandpass', 700, 240, 1.6, when, 1.1, 0.28 * k, 0.12, 1);
+  }
+  /** The arm is drawn back: a rising creak and a short grunt. */
+  bossWindup(k = 1, when = 0): void {
+    this.tone('sawtooth', 70, 150, when, 0.8, 0.07 * k, 0.2);
+    this.puff('bandpass', 300, 1100, 4, when + 0.1, 0.8, 0.14 * k, 0.5);
+  }
+  /** The claws rake the air and the ground. */
+  bossClaw(k = 1, when = 0): void {
+    this.puff('bandpass', 2400, 400, 1.2, when, 0.32, 0.4 * k, 0.03);
+    this.tone('sine', 120, 45, when + 0.05, 0.4, 0.3 * k, 0.005);
+    for (let i = 0; i < 4; i++) this.puff('highpass', 3200, 5200, 1, when + 0.05 + i * 0.03, 0.08, 0.05 * k, 0.004);
+  }
+  /** The horns gather lightning: a rising hum with little ticks, faster and faster. */
+  bossCharge(k = 1, when = 0): void {
+    this.tone('triangle', 180, 720, when, 1.5, 0.08 * k, 0.3);
+    this.tone('sine', 90, 360, when, 1.5, 0.1 * k, 0.3);
+    for (let i = 0, t = 0; i < 12; i++) { this.puff('highpass', 4200, 6800, 1.5, when + t, 0.03, 0.06 * k, 0.002); t += 0.21 * 0.92 ** i; }
+  }
+  /** A bolt falls close by: a crack, then the thunder rolls away. */
+  thunder(k = 1, when = 0): void {
+    this.puff('highpass', 5200, 1400, 0.6, when, 0.12, 0.3 * k, 0.001);
+    this.tone('triangle', 420, 60, when, 0.18, 0.2 * k, 0.001);
+    this.puff('lowpass', 1400, 70, 0.5, when + 0.02, 1.1, 0.4 * k, 0.005, 1);
+    this.tone('sine', 82, 34, when, 0.7, 0.3 * k, 0.004);
+  }
+  /** He is beaten: his spin has run down, he bursts into sparkles. */
+  bossGone(when = 0): void {
+    this.tone('sine', 700, 60, when, 0.35, 0.3, 0.004);
+    this.puff('lowpass', 2400, 160, 0.6, when, 0.7, 0.35, 0.004, 1);
+    [0, 2, 4, 7, 9].forEach((d, i) => this.bell(degree(8 + d), when + 0.12 + i * 0.08, 0.07, 1.1, 0.4));
+  }
+
   /** A crate starts falling: a descending whistle. */
   whistle(when = 0): void { this.tone('sine', 1600, 500, when, 1.3, 0.05, 0.05); }
 

@@ -238,8 +238,8 @@ export const audioModule: GameModule = {
       }));
       ev.on('zombie:hit', (e) => play((s) => s.zombieHit(e.weapon === 'hache' || e.weapon === 'baton')));
       // the pop comes at the end of the defeated zombie's spin (src/zombies/horde.ts: 0.5 s)
-      ev.on('zombie:defeated', () => play((s) => s.zombiePop(0.5)));
-      ev.on('zombie:spawn', (e) => play((s) => {
+      ev.on('zombie:defeated', (e) => { if (e.kind !== 'foudre') play((s) => s.zombiePop(0.5)); });
+      ev.on('zombie:spawn', (e) => e.kind !== 'foudre' && play((s) => {
         const d = e.position.distanceTo(ctx.player.position);
         s.zombieSpawn(e.from === 'tombe' ? 0 : e.from === 'citrouille' ? 1 : 2, 1 - d / 40);
       }));
@@ -254,6 +254,19 @@ export const audioModule: GameModule = {
       ev.on('barrel:boom', () => play((s) => s.boom()));
       ev.on('zombie:slam', () => play((s) => s.slam(false)));
       ev.on('zombies:giant', () => play((s) => s.horn(true)));
+      // the boss of both worlds
+      ev.on('zombies:boss', () => play((s) => s.horn(true)));
+      ev.on('boss:move', (e) => play((s) => {
+        const near = Math.max(0.35, 1 - e.position.distanceTo(ctx.player.position) / 45);
+        switch (e.move) {
+          case 'arrive': case 'rage': s.bossRoar(e.move === 'arrive' ? 1.9 : 0, near); break;
+          case 'windup': s.bossWindup(near); break;
+          case 'claw': s.bossClaw(near); break;
+          case 'charge': s.bossCharge(near); break;
+          case 'bolt': case 'leap': s.thunder(near); break;
+          case 'gone': s.bossGone(); break;
+        }
+      }));
       ev.on('zombies:crate', () => play((s) => s.whistle()));
     }
   },

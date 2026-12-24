@@ -60,8 +60,11 @@ against the ground at night (rim light, eyes that glow).
   8 m of the hero. A wave ends when all its zombies are defeated. After wave 5: `stage: 'aube'`, the sun rises
   (timeOfDayTarget → 0), the remaining zombies (if any) crumble into sparkles, `phase = 'won'`, a victory card.
 - Suggested waves (tune for fun, aim: a child finishes the night in 8–12 minutes, dies sometimes on wave 4–5):
-  1: 6 normal · 2: 10 normal + 2 rapides · 3: 12 normal + 4 rapides + 1 costaud · 4: 14 + 6 + 2 · 5: 16 + 8 + 4.
+  1: 6 normal · 2: 10 normal + 2 rapides · 3: 12 normal + 4 rapides + 1 costaud · 4: 14 + 6 + 2 · 5: 14 + 7 + 3 **+ the boss**.
   At most 12 zombies alive at once on the low tier, 18 above.
+- **The boss, Cornéclair** (provisional name; `src/zombies/boss/`, numbers in tuning.ts `BOSS`): comes in a bolt of
+  lightning during the last wave, after the first six zombies. Dawn only comes once he is beaten. Claw and lightning,
+  always announced, one heart each; 100 hit points; 60 coins. Design: docs/design/arene.md, « Cornéclair ».
 - **Zombies**: `normal` (walks 2.6 m/s, 3 fist hits, 2 sword hits), `rapide` (small, runs 4.6 m/s, 1 sword hit),
   `costaud` (big and slow 1.8 m/s, many hits, knocks the hero back further). They walk toward the hero, cross bridges
   (no jumping between islands, except a costaud's short hop is fine), push each other apart, cannot climb the
@@ -82,7 +85,7 @@ against the ground at night (rim light, eyes that glow).
 - **Aiming is automatic** (phones first): melee hits what is in front of the hero; the hero turns toward the nearest
   zombie within reach when striking. Ranged weapons pick the nearest zombie in a cone in front of the *camera* (or
   the hero when not moving the camera), else shoot straight ahead.
-- **Coins**: each zombie defeated drops 1 pièce (costaud 3), +10 per wave survived, +50 at dawn
+- **Coins**: each zombie defeated drops 1 pièce (costaud 3, the boss 60), +10 per wave survived, +50 at dawn
   (`ctx.economy.addCoins(n, 'zombie', position)`); the coins fly to the purse as in the Cité.
 - **Shop powers apply** (they live in `ctx.economy.loadout.mods`, used by the shared controller): double jump to
   escape, wind boots to run, cloud feather to glide longer. Sail and trail are drawn as in the Cité.

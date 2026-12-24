@@ -134,7 +134,8 @@ One world per page (`src/core/worlds.ts`: `?monde=cite|zombies|arene` → `local
 `src/zombies/` in the slot of `game/` (waves, zombies, weapons, hearts, `ctx.zombies`); world/, city/, player/, ui/,
 input/, audio/ branch on `isZombieWorld(ctx.world)` or `ctx.world`. Full design and test plan:
 **`docs/design/zombies.md`**; the arena (fenced cemetery, endless waves, giants, falling crates, barrels, difficulty
-and record — `src/core/arena-prefs.ts`): **`docs/design/arene.md`**, test `arene` (env `ARENE_PARTS`).
+and record — `src/core/arena-prefs.ts`): **`docs/design/arene.md`**, test `arene` (env `ARENE_PARTS`). The boss of both, Cornéclair, is
+`src/zombies/boss/`: test `boss` (env `BOSS_PARTS`, run it with `monde=zombies` and with `monde=arene`).
 Weapons: `public/assets/zombies.glb` (built by `tools/build-zombies.mjs`). Tests: `zombies` (env `ZOMBIES_PARTS`),
 `zombies-map`, `zombies-hud`, `world-picker` (`--title`); world pictures: `node tools/world-cards.mjs`.
 In the zombie world `timeOfDay` 1 = deep night, 0 = sunrise. The purse, the items and the hero are shared.

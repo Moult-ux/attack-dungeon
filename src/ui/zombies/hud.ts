@@ -9,8 +9,8 @@
  *    hand raised with its readiness gauge; a tap / click takes a weapon in hand;
  *  - the cache hint: an arrow toward the nearest weapon not found yet (+ its riddle during the calm);
  *  - a red vignette flash when hurt;
- *  - « L'Arène du Cimetière »: endless waves (« Vague 7 », no « / n »), the giant's health bar under the wave plate,
- *    banners « Le Géant arrive ! » and « Une caisse tombe du ciel ! », the hint arrow toward a fallen crate.
+ *  - « L'Arène du Cimetière »: endless waves (« Vague 7 », no « / n »), the giant's or the boss's health bar (its name:
+ *    `z.boss.name`) under the wave plate, banners « Le Géant arrive ! », « <the boss> arrive ! » and « Une caisse tombe du ciel ! », the hint arrow toward a fallen crate.
  * Nothing here allocates per frame: text and classes are written only when a shown value changes.
  */
 import * as THREE from 'three/webgpu';
@@ -210,8 +210,8 @@ export function createZombieHud(ctx: GameContext): ZombieHud {
     if (Math.abs(deg - hintDeg) >= 2) { hintDeg = deg; cacheArrow.style.transform = `rotate(${deg}deg)`; }
   }
 
-  // ---------------------------------------------------------------- the giant's health bar (the arena)
-  let bossShown = false, bossK = -1, bossTwo = false;
+  // ---------------------------------------------------------------- the health bar of the giant(s) or the boss
+  let bossShown = false, bossK = -1, bossTitle = '';
   function setBoss(z: ZombieGameState): void {
     const b = z.boss;
     const show = !!b && ctx.game.phase === 'playing';
@@ -222,8 +222,8 @@ export function createZombieHud(ctx: GameContext): ZombieHud {
       if (k < bossK && canAnimate) bossEl.animate([{ transform: 'translateX(-50%) scale(1.06)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 160 });
       bossK = k; bossFill.style.transform = `scaleX(${k.toFixed(3)})`;
     }
-    const two = z.wave >= 20 && z.wave % 5 === 0; // two giants from wave 20 (tuning.ts ARENA.twoGiants)
-    if (two !== bossTwo) { bossTwo = two; bossName.textContent = two ? 'Les Géants' : 'Le Géant'; }
+    const name = b.name ?? 'Le Géant';
+    if (name !== bossTitle) { bossTitle = name; bossName.textContent = name; }
   }
 
   // ---------------------------------------------------------------- banners (one at a time, queued)
@@ -262,6 +262,7 @@ export function createZombieHud(ctx: GameContext): ZombieHud {
     banner('Vague terminée !', 'url(#cz-mint)', `Prochaine vague dans ${Math.round(e.next)} s`, '', 2200, 'cz-b-clear');
   });
   ctx.events.on('zombies:giant', () => banner('Le Géant arrive !', 'url(#cz-red)', 'Saute quand il frappe le sol !', zombieIcon, 2600, 'cz-b-last'));
+  ctx.events.on('zombies:boss', (e) => banner(`${e.name} arrive !`, 'url(#cz-red)', 'Sors des cercles jaunes !', '', 2600, 'cz-b-last cz-b-boss'));
   ctx.events.on('zombies:crate', (e) => banner('Une caisse tombe !', 'url(#cp-gold)', 'Il y a une arme dedans…', weaponIcon(e.weapon), 2200, 'cz-b-weapon'));
   ctx.events.on('zombies:won', () => banner('L’aube se lève !', 'url(#cz-dawn)', 'Les zombies s’enfuient !', sunIcon, 2600, 'cz-b-dawn'));
   ctx.events.on('weapon:found', (e) => {

@@ -9,6 +9,7 @@
  *   look.ts    how they look (2 draw calls for all)       nav.ts    islands + bridges graph
  *   arms.ts    strikes, bolts, fireballs, auto-aim        props.ts  weapon racks and heart potions
  *   fx.ts      pooled sparks, smoke, glows, swooshes, coins
+ *   boss/      Cornéclair, the boss of both worlds (last wave of the night, every tenth wave of the arena)
  * The hero's side (weapon in hand, strike poses, knock-back, blinking) is src/player (combat.ts, weapon.ts); sounds
  * are src/audio (events + `zsfx`).
  *
@@ -37,6 +38,8 @@
  *   invincible(on = true) the hero cannot be hurt by zombies
  *   attack()              one attack with the weapon in hand (same path as the attack button)
  *   events                every zombie-world event seen so far: [time, type, short detail]
+ *   boss                  the boss (boss/index.ts): `.z`, `.act`, `.only` = 'claw' | 'bolt' | 'leap' | 'none' | null; to place
+ *                         him: spawnAt('foudre', x, z, yaw, 'foudre', quick)
  *   engine / ctx          the horde simulation and the game context (tests)
  */
 import * as THREE from 'three/webgpu';
@@ -51,13 +54,14 @@ import { combat } from '../player/combat';
 import { loadWeaponModels, type WeaponModels } from '../player/weapon';
 import { Arsenal } from './arms';
 import { Barrels } from './barrels';
+import { Boss } from './boss';
 import { ZombieFx } from './fx';
 import { Horde, type HeroInfo, type Zombie } from './horde';
 import { ZombieLook } from './look';
 import { Props } from './props';
-import { ARENA, DIFFICULTY, KINDS, NIGHT, WAVES, WEAPON_TUNING, arenaWave, giantHp, type WaveSpec } from './tuning';
+import { ARENA, BOSS, DIFFICULTY, KINDS, NIGHT, WAVES, WEAPON_TUNING, arenaWave, bossHp, giantHp, type WaveSpec } from './tuning';
 
-const KIND_INDEX: Record<ZombieKind, number> = { normal: 0, rapide: 1, costaud: 2, sauteur: 1, geant: 2 };
+const KIND_INDEX: Record<ZombieKind, number> = { normal: 0, rapide: 1, costaud: 2, sauteur: 1, geant: 2, foudre: 2 };
 const RIM_NIGHT = new THREE.Color(0.5, 0.62, 1.0), RIM_DAWN = new THREE.Color(1.0, 0.68, 0.5);
 
 let ctxRef: GameContext;
@@ -67,6 +71,7 @@ let horde: Horde;
 let arsenal: Arsenal;
 let props: Props;
 let barrels: Barrels;
+let boss: Boss;
 let models: WeaponModels | null = null;
 
 // ---------------------------------------------------------------- the two modes
@@ -76,6 +81,7 @@ let difficulty: ArenaDifficulty = 'normal';
 /** What differs between La Nuit des Zombies and the arena. `waves` 0 = endless. */
 const R = { waves: NIGHT.waves as number, maxHearts: NIGHT.maxHearts as number, firstCalm: NIGHT.firstCalm as number, calm: NIGHT.calm as number };
 function configure(): void {
+  if (boss) boss.extraSpots = BOSS.bolt.extra[arena ? difficulty : 'normal'];
   if (!arena) return;
   R.waves = 0; R.firstCalm = ARENA.firstCalm; R.calm = ARENA.calm;
   R.maxHearts = DIFFICULTY[difficulty].hearts;
@@ -120,7 +126,7 @@ function shuffle<T>(a: T[]): T[] {
   return a;
 }
 
-const maxAlive = (ctx: GameContext) => (ctx.quality.tier === 'low' ? NIGHT.maxAlive.low : NIGHT.maxAlive.other);
+const maxAlive = (ctx: GameContext) => (boss.z ? BOSS.company : ctx.quality.tier === 'low' ? NIGHT.maxAlive.low : NIGHT.maxAlive.other);
 const left = () => horde.alive + S.queue.length;
 
 function startCalm(ctx: GameContext, seconds: number): void {
@@ -145,6 +151,7 @@ function startWave(ctx: GameContext, n: number): void {
   const late = shuffle([...early.splice(cut), ...Array(w.costaud).fill('costaud')] as ZombieKind[]);
   const queue = [...early, ...late];
   for (let g = 0; g < w.geant; g++) queue.splice(Math.min(queue.length, 2 + g * 6), 0, 'geant');
+  if (w.foudre) queue.splice(Math.min(queue.length, arena ? BOSS.after.arena : BOSS.after.night), 0, 'foudre');
   S.queue = S.noSpawn ? [] : queue;
   S.spawnIn = 0.6;
   if (arena) horde.speedScale = DIFFICULTY[difficulty].speed * Math.min(ARENA.speedCap, 1 + ARENA.speedPerWave * (n - 1));
@@ -195,22 +202,33 @@ function skySpot(ctx: GameContext): ZombieSpawn {
   return { id: 'ciel', kind: 'ciel', island: isl.id, position: [x, isl.topY, z], yaw: Math.atan2(p.x - x, p.z - z) };
 }
 
+/** Where the boss arrives: a free spot in sight of the hero, else (hero in the air, up a tower…) on the main island. */
+function bossSpot(ctx: GameContext): ZombieSpawn {
+  const p = ctx.player.position, isl = ctx.level.islands[Math.max(0, S.heroIsland)], main = ctx.level.islands[0];
+  const e = ctx.camera.matrixWorld.elements, view = Math.atan2(-e[8], -e[10]);
+  if (!boss.findSpot(p, 7, 12, undefined, view) && !boss.findSpot({ x: p.x, y: isl.topY, z: p.z }, 7, 14)
+    && !boss.findSpot({ x: p.x, y: p.y, z: p.z }, 5, 16, { x: main.x, y: main.topY, z: main.z })) return { ...skySpot(ctx), kind: 'foudre' };
+  const { x, y, z } = boss.spot;
+  return { id: 'foudre', kind: 'foudre', island: isl.id, position: [x, y, z], yaw: Math.atan2(p.x - x, p.z - z) };
+}
+
 function spawnTick(ctx: GameContext, dt: number): void {
   if (S.queue.length === 0 || horde.frozen) return;
   S.spawnIn -= dt;
   if (S.spawnIn > 0 || horde.alive >= maxAlive(ctx)) return;
-  const giant = S.queue[0] === 'geant';
-  const sp = giant ? skySpot(ctx) : pickSpawn(ctx);
+  const giant = S.queue[0] === 'geant', isBoss = S.queue[0] === 'foudre';
+  const sp = giant ? skySpot(ctx) : isBoss ? bossSpot(ctx) : pickSpawn(ctx);
   if (!sp) { S.spawnIn = 0.5; return; }
   const kind = S.queue.shift()!;
-  const z = horde.spawn(kind, sp, false, giant ? giantHp(S.wave, difficulty) : undefined);
+  const z = horde.spawn(kind, sp, false, giant ? giantHp(S.wave, difficulty) : isBoss ? bossHp(S.wave, arena ? difficulty : null) : undefined);
   if (!z) { S.queue.unshift(kind); S.spawnIn = 0.5; return; }
   if (giant) ctx.events.emit('zombies:giant', { wave: S.wave });
+  else if (isBoss) ctx.events.emit('zombies:boss', { wave: S.wave, name: BOSS.name });
   else recent.set(sp.id, ctx.elapsed);
   const [a, b] = NIGHT.spawnGap;
   // the gap shortens as the night goes on
   const shorten = arena ? Math.max(ARENA.gapFloor, 1 - 0.05 * (S.wave - 1)) : 1 - 0.08 * (S.wave - 1);
-  S.spawnIn = (a + Math.random() * (b - a)) * shorten * (giant ? 2.2 : 1);
+  S.spawnIn = (a + Math.random() * (b - a)) * shorten * (giant ? 2.2 : isBoss ? 5 : 1);
 }
 
 function hurt(ctx: GameContext, amount: number, from: Zombie | null): void {
@@ -293,7 +311,7 @@ function giveWeapon(ctx: GameContext, key: WeaponKey, cache: string, position: T
 }
 
 function restart(ctx: GameContext): void {
-  horde.clear(); fx.coins.clear(); arsenal.reset(); props.reset(); barrels.refill();
+  horde.clear(); boss.reset(); fx.coins.clear(); arsenal.reset(); props.reset(); barrels.refill();
   configure();
   horde.speedScale = 1;
   S.wave = 0; S.hearts = R.maxHearts; S.defeated = 0;
@@ -415,9 +433,11 @@ const state: ZombieGameState = {
   restart() { restart(ctxRef); },
   get boss() {
     if (!horde) return null;
+    const f = boss.z;
+    if (f) return f.active && f.mode !== 'crumble' && f.mode !== 'defeat' ? { hp: Math.max(0, f.hp), max: f.maxHp, name: BOSS.name } : null;
     let hp = 0, max = 0;
     for (const z of horde.zombies) if (z.active && z.kind === 'geant' && z.mode !== 'crumble' && z.mode !== 'defeat') { hp += Math.max(0, z.hp); max += z.maxHp; }
-    return max > 0 ? { hp, max } : null;
+    return max > 0 ? { hp, max, name: S.wave >= ARENA.twoGiants ? 'Les Géants' : 'Le Géant' } : null;
   },
   get difficulty() { return arena ? difficulty : null; },
   setDifficulty(d) {
@@ -457,7 +477,10 @@ export const zombiesModule: GameModule = {
     props = new Props(ctx, fx);
     barrels = new Barrels(ctx, horde, fx);
     arsenal.barrels = barrels;
-    const shadows = () => look.setShadows(ctx.quality.tier === 'high');
+    boss = new Boss(ctx, horde, fx, look.rim);
+    horde.boss = boss;
+    configure();
+    const shadows = () => { look.setShadows(ctx.quality.tier === 'high'); boss.setShadows(ctx.quality.tier === 'high'); };
     shadows();
     ctx.events.on('quality:changed', shadows);
 
@@ -495,6 +518,15 @@ export const zombiesModule: GameModule = {
       }
       ctx.events.emit('zombie:slam', { position: new THREE.Vector3(z.x, z.y, z.z), hit: caught && !landing });
     };
+    // the boss: his claw and his bolts cost one heart and shove; a bolt lights the barrels it falls near
+    boss.onHurt = (x, z) => {
+      const p = ctx.player.position;
+      if (!hero.touchable || S.invincible > 0) return;
+      hurt(ctx, KINDS.foudre.damage, null);
+      combat.knock(p.x - x || 0.01, p.z - z, NIGHT.knock.speed * KINDS.foudre.shove, NIGHT.knock.hop);
+    };
+    boss.onBolt = (x, _y, z, r) => barrels.zap(x, z, r);
+    boss.onMove = (move, x, y, z, hit) => ctx.events.emit('boss:move', { move, position: new THREE.Vector3(x, y, z), hit });
     fx.coins.onArrive = (x, y, z) => {
       if (ctx.elapsed - S.lastCoin > 0.8) S.coinStep = 0;
       zsfx.coin(S.coinStep++); S.lastCoin = ctx.elapsed;
@@ -520,6 +552,7 @@ export const zombiesModule: GameModule = {
   update(dt, ctx) {
     const game = ctx.game;
     fx.begin(ctx.elapsed);
+    boss.begin(ctx.elapsed); boss.dt = dt;
     const playing = game.phase === 'playing';
     if (playing) game.runTime += dt;
 
@@ -532,7 +565,7 @@ export const zombiesModule: GameModule = {
         if (S.countdown <= 0) startWave(ctx, R.waves > 0 ? Math.min(R.waves, S.wave + 1) : S.wave + 1);
       } else if (S.stage === 'vague') {
         spawnTick(ctx, dt);
-        if (left() === 0) waveCleared(ctx);
+        if (left() === 0 && !boss.dying) waveCleared(ctx); // (the boss falls first, then the victory)
       }
       if (S.invincible > 0) { S.invincible -= dt; if (S.invincible <= 0) combat.blink = false; }
       pickups(ctx);
@@ -541,6 +574,7 @@ export const zombiesModule: GameModule = {
     arsenal.update(dt);
     barrels.update(dt);
     horde.update(dt, hero);
+    boss.update(dt, hero);
     if (playing || game.phase === 'lost') groans(ctx, dt);
 
     // ---- light of the moment: moonlit rims at night, warm at dawn
@@ -552,6 +586,7 @@ export const zombiesModule: GameModule = {
 
     props.update(dt, ctx.elapsed, ctx.camera.position, night);
     horde.draw();
+    boss.end();
     chest.copy(ctx.player.position); chest.y += 1.0;
     fx.end(dt, chest);
   },
@@ -560,10 +595,10 @@ export const zombiesModule: GameModule = {
 // ---------------------------------------------------------------- debug hooks
 function installDebug(ctx: GameContext): void {
   const types = ['zombies:wave', 'zombies:cleared', 'zombies:won', 'zombies:lost', 'zombie:spawn', 'zombie:hit', 'zombie:defeated', 'player:attack', 'player:hurt', 'player:heal', 'weapon:found', 'weapon:switched', 'player:fall', 'player:respawn', 'coins:changed',
-    'zombies:crate', 'zombies:giant', 'zombie:slam', 'barrel:boom'] as const;
+    'zombies:crate', 'zombies:giant', 'zombie:slam', 'barrel:boom', 'zombies:boss', 'boss:move'] as const;
   for (const t of types) {
     ctx.events.on(t, (e: any) => {
-      const d = t === 'zombie:slam' ? (e.hit ? 'hit' : 'miss') : e.weapon ?? e.key ?? e.kind ?? (e.wave !== undefined ? `${e.wave}` : e.hearts !== undefined ? `${e.hearts}` : e.delta !== undefined ? `${e.delta}` : '');
+      const d = t === 'zombie:slam' ? (e.hit ? 'hit' : 'miss') : t === 'boss:move' ? `${e.move}${e.hit ? ' hit' : ''}` : e.weapon ?? e.key ?? e.kind ?? (e.wave !== undefined ? `${e.wave}` : e.hearts !== undefined ? `${e.hearts}` : e.delta !== undefined ? `${e.delta}` : '');
       eventLog.push([+ctx.elapsed.toFixed(2), t, String(d)]);
       if (eventLog.length > 2000) eventLog.splice(0, 500);
     });
@@ -576,6 +611,7 @@ function installDebug(ctx: GameContext): void {
   (window as any).__zombies = {
     get ctx() { return ctx; },
     get engine() { return horde; },
+    get boss() { return boss; },
     state: () => ({
       phase: ctx.game.phase, wave: S.wave, stage: S.stage, countdown: +state.countdown.toFixed(2), hearts: S.hearts, alive: horde.alive, left: left(),
       queue: S.queue.length, defeated: S.defeated, weapons: [...S.weapons], weapon: S.weapon, ready: +state.ready.toFixed(2), caches: [...S.caches],
@@ -633,7 +669,7 @@ function installDebug(ctx: GameContext): void {
     noSpawn(on = true) { S.noSpawn = on; if (on) S.queue = []; },
     invincible(on = true) { S.godMode = on; },
     attack() { return arsenal.attack(S.weapon); },
-    tuning: { KINDS, WEAPON_TUNING, NIGHT, WAVES, ARENA, DIFFICULTY },
+    tuning: { KINDS, WEAPON_TUNING, NIGHT, WAVES, ARENA, DIFFICULTY, BOSS, bossHp },
     events: eventLog,
   };
 }

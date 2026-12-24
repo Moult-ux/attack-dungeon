@@ -321,8 +321,13 @@ export interface EconomyState {
 }
 
 // ---------------------------------------------------------------- « La Nuit des Zombies » (docs/design/zombies.md)
-/** `sauteur` (leaps at the hero) and `geant` (the boss) only come in « L'Arène du Cimetière ». */
-export type ZombieKind = 'normal' | 'rapide' | 'costaud' | 'sauteur' | 'geant';
+/**
+ * `sauteur` (leaps at the hero) and `geant` only come in « L'Arène du Cimetière »; `foudre` is the boss of both zombie
+ * worlds (Cornéclair, src/zombies/boss/).
+ */
+export type ZombieKind = 'normal' | 'rapide' | 'costaud' | 'sauteur' | 'geant' | 'foudre';
+/** What the boss is doing (`boss:move`): sounds and tests. */
+export type BossMove = 'arrive' | 'windup' | 'claw' | 'charge' | 'circles' | 'bolt' | 'leap' | 'rage' | 'gone';
 /** Difficulty of « L'Arène du Cimetière » (src/core/arena-prefs.ts). */
 export type ArenaDifficulty = 'facile' | 'normal' | 'difficile';
 
@@ -361,8 +366,8 @@ export interface ZombieGameState {
   /** New night from wave 1 (full hearts, only the fists) without reloading the page; phase back to `playing`. */
   restart(): void;
   // ---- « L'Arène du Cimetière » only (null / defaults elsewhere)
-  /** The giant(s) on the map: summed hit points and their maximum, for the HUD's bar (null when none). */
-  readonly boss: { hp: number; max: number } | null;
+  /** The boss or giant(s) on the map (both zombie worlds): name, summed hit points and their maximum, for the HUD's bar. */
+  readonly boss: { hp: number; max: number; name?: string } | null;
   /** Arena difficulty (null in La Nuit des Zombies). Set it from the title screen or an end card. */
   readonly difficulty: ArenaDifficulty | null;
   /** Change the difficulty (arena only; takes effect at once when not playing, else at the next restart). */
@@ -436,6 +441,10 @@ export interface GameEvents {
   'zombies:giant': { wave: number };
   /** A giant slams the ground (`hit`: the hero was caught by the shockwave). */
   'zombie:slam': { position: THREE.Vector3; hit: boolean };
+  /** The boss arrives (the last wave of the night; every tenth wave of the arena). */
+  'zombies:boss': { wave: number; name: string };
+  /** The boss does something; `hit`: the hero was caught (`claw`, `bolt`). */
+  'boss:move': { move: BossMove; position: THREE.Vector3; hit: boolean };
   /** A barrel blows up. */
   'barrel:boom': { position: THREE.Vector3 };
   'zombie:spawn': { kind: ZombieKind; from: ZombieSpawn['kind']; position: THREE.Vector3 };

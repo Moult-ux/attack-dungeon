@@ -22,13 +22,14 @@ export const NIGHT = {
   /** Time of day after each cleared wave: 1 = deep night … 0 = sunrise (dawn after the last wave). */
   todAfterWave: [1, 0.85, 0.7, 0.55, 0.4, 0] as const,
   /** Coins: per zombie (costaud more), per wave survived, at dawn. */
-  coins: { normal: 1, rapide: 1, costaud: 3, sauteur: 2, geant: 25, wave: 10, dawn: 50 },
+  coins: { normal: 1, rapide: 1, costaud: 3, sauteur: 2, geant: 25, foudre: 60, wave: 10, dawn: 50 },
 } as const;
 
 /** The waves: how many of each kind. */
 export type WaveSpec = Readonly<Record<ZombieKind, number>>;
-const wave = (normal: number, rapide: number, costaud: number): WaveSpec => ({ normal, rapide, costaud, sauteur: 0, geant: 0 });
-export const WAVES: readonly WaveSpec[] = [wave(6, 0, 0), wave(10, 2, 0), wave(12, 4, 1), wave(14, 6, 2), wave(16, 8, 4)];
+const wave = (normal: number, rapide: number, costaud: number): WaveSpec => ({ normal, rapide, costaud, sauteur: 0, geant: 0, foudre: 0 });
+/** The last wave brings the boss (`foudre`), so a few zombies fewer than before him. */
+export const WAVES: readonly WaveSpec[] = [wave(6, 0, 0), wave(10, 2, 0), wave(12, 4, 1), wave(14, 6, 2), { ...wave(14, 7, 3), foudre: 1 }];
 
 // ---------------------------------------------------------------- « L'Arène du Cimetière » (docs/design/arene.md)
 export const ARENA = {
@@ -63,20 +64,52 @@ export const DIFFICULTY: Readonly<Record<ArenaDifficulty, { hearts: number; coun
   difficile: { hearts: 4, count: 1.3, speed: 1.1, giant: 1.35 },
 };
 
-/** Wave `n` (1, 2, 3…) of the arena: more and more zombies, new kinds joining, a giant every fifth wave. */
+// ---------------------------------------------------------------- the boss of both worlds (src/zombies/boss/)
+export const BOSS = {
+  /** PROVISIONAL name (banner, health bar). */
+  name: 'Cornéclair',
+  /** the arena: he comes every … waves, instead of the giant, with more health than in the night (weapons are at hand) */
+  every: 10,
+  arenaHp: 130,
+  /** more health each time he comes back in the arena (fraction of the first time's) */
+  perReturn: 0.35,
+  /** no more than this many zombies on the map while he is there (him included); how many of his wave come before him */
+  company: 7,
+  after: { night: 6, arena: 3 },
+  /** arrival: seconds, and when in it the big bolt falls (fraction); defeat: seconds */
+  entrance: { time: 2.8, flash: 0.6 },
+  defeatTime: 2.2,
+  /** free radius he needs to arrive somewhere, and distance kept from an island's rim */
+  clear: 1.7, edge: 3.5,
+  /** the claw: starts within `trigger` m; `windup` s, he stops turning at `lockAt` of it; rakes `reach` m, ±`half` rad */
+  claw: { trigger: 3.7, stand: 2.5, windup: 1.2, lockAt: 0.6, reach: 4.1, half: 1.05, follow: 0.6, rest: 1.3, cd: 1.0 },
+  /** the lightning: horns charge, circles of `radius` m under the hero and `extra` around, then the bolts `delay` s later */
+  bolt: { first: 3.5, cd: 6, charge: 0.6, delay: 1.15, radius: 1.7, height: 4, range: 34, rest: 0.8, spread: [3.9, 6.5] as const, maxSpots: 7, extra: { facile: 2, normal: 3, difficile: 4 } },
+  /** leaping to a hero he cannot reach: after … s apart (or `stuck` s without moving), `min`–`max` m from him */
+  leap: { far: 18, after: 3.5, stuck: 1.6, crouch: 0.7, flight: 0.9, min: 4.5, max: 8, rest: 0.9 },
+  /** anger: below this share of his health; walking speed and pace of his attacks */
+  rage: { below: 0.35, speed: 1.3, pace: 1.18 },
+};
+/** Hit points of the boss: the night, or wave `n` of the arena (tougher every time he comes back). */
+export const bossHp = (n: number, d: ArenaDifficulty | null): number =>
+  Math.round(d ? BOSS.arenaHp * DIFFICULTY[d].giant * (1 + BOSS.perReturn * Math.max(0, Math.floor(n / BOSS.every) - 1)) : KINDS.foudre.hp);
+
+/** Wave `n` (1, 2, 3…) of the arena: more and more zombies, new kinds joining, a giant every fifth wave, the boss every tenth. */
 export function arenaWave(n: number, d: ArenaDifficulty): WaveSpec {
   const c = DIFFICULTY[d].count;
-  const giantWave = n % ARENA.giantEvery === 0;
+  const bossWave = n % BOSS.every === 0;
+  const giantWave = !bossWave && n % ARENA.giantEvery === 0;
   const geant = giantWave ? (n >= ARENA.twoGiants ? 2 : 1) : 0;
-  const calm = giantWave ? 0.55 : 1; // the giant's wave brings fewer others
+  const foudre = bossWave ? 1 : 0;
+  const calm = giantWave || bossWave ? 0.55 : 1; // the giant's and the boss's waves bring fewer others
   const r = (x: number) => Math.max(0, Math.round(x * c * calm));
-  let normal = Math.max(geant ? 2 : 4, r(4 + n * 1.6));
+  let normal = Math.max(geant || foudre ? 2 : 4, r(4 + n * 1.6));
   const rapide = n >= 2 ? r((n - 1) * 0.9) : 0;
   const sauteur = n >= 3 ? r((n - 2) * 0.7) : 0;
   const costaud = n >= 4 ? r((n - 3) * 0.45) : 0;
-  const over = normal + rapide + sauteur + costaud + geant - ARENA.maxPerWave;
+  const over = normal + rapide + sauteur + costaud + geant + foudre - ARENA.maxPerWave;
   if (over > 0) normal = Math.max(2, normal - over);
-  return { normal, rapide, costaud, sauteur, geant };
+  return { normal, rapide, costaud, sauteur, geant, foudre };
 }
 
 /** Hit points of a giant in wave `n` (tougher every time it comes back). */
@@ -107,8 +140,10 @@ export const KINDS: Readonly<Record<ZombieKind, KindTuning>> = {
   costaud: { hp: 10, speed: 1.8, scale: 1.32, broad: 1.28, radius: 0.62, damage: 2, shove: 1.7, mass: 3.2, cadence: 2.3 },
   // the arena: leaps at the hero (src/zombies/horde.ts), a little smaller and springy
   sauteur: { hp: 2, speed: 3.0, scale: 0.88, broad: 0.95, radius: 0.38, damage: 1, shove: 1, mass: 0.8, cadence: 3.6 },
-  // the arena's boss: huge, slow, barely moved, slams the ground
+  // the arena's giant: huge, slow, barely moved, slams the ground
   geant: { hp: 45, speed: 1.6, scale: 2.5, broad: 1.35, radius: 1.05, damage: 1, shove: 2.2, mass: 9, cadence: 1.5 },
+  // the boss of both worlds (boss/): never moved by a blow; only his announced attacks hurt (one heart)
+  foudre: { hp: 100, speed: 2.1, scale: 2.35, broad: 1.1, radius: 1.0, damage: 1, shove: 1.5, mass: 40, cadence: 1.7 },
 };
 
 export interface WeaponTuning {
