@@ -2,7 +2,8 @@
 /**
  * Checks the installable app (PWA) of the production build: run `npm run build` first, then
  *
- *   node tools/pwa-check.mjs
+ *   node tools/pwa-check.mjs            everything
+ *   node tools/pwa-check.mjs app        parts 1 to 4 only; `repair`: part 5 only (the two can run side by side)
  *
  * Each "launch" is a real one: the browser is closed and started again on the same profile, on the manifest's start_url.
  * The server answers like the real host (Cloudflare static assets), above all /index.html → 307 → /. `vite preview` does
@@ -31,6 +32,7 @@ cpSync(dist, site, { recursive: true });
 const port = 7300 + Math.floor(Math.random() * 500);
 const base = `http://localhost:${port}/`;
 
+const part = process.argv[2];
 let fails = 0;
 const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails++; };
 
@@ -113,11 +115,13 @@ self.addEventListener('fetch', (e) => {
   })());
 });`;
 
+let t = 0, err = '';
 try {
-  // 1 — install
   await online();
+  if (part !== 'repair') {
+  // 1 — install
   await start('app');
-  let t = Date.now(), err = await open('?webgl=1');
+  t = Date.now(); err = await open('?webgl=1');
   ok(!err, `first launch (${Date.now() - t} ms) ${err}`);
   await installed(files.length);
   ok(true, `service worker stored all ${files.length} files`);
@@ -161,7 +165,6 @@ try {
   await start('app');
   err = await open();
   ok(!err && await version() === 'this build', `new version online: the running game keeps its version (no reload mid-game) ${err}`);
-  await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())).catch(() => {});
   await page.waitForFunction(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting), null, { timeout: 60000, polling: 500 });
   ok(await version() === 'this build', 'the new version is downloaded and waits');
   await quit();
@@ -173,6 +176,8 @@ try {
   ok('cite-perchee-pwacheck2' in await cacheState(), 'the next launch runs the new version, old cache removed');
   await quit();
 
+  }
+  if (part !== 'app') {
   // 5 — repair of the installs made with the first service worker
   putOnline(mark('first'), firstSw);
   await start('broken');
@@ -198,7 +203,6 @@ try {
   stalled = false;
   await start('broken');
   err = await open();
-  await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())).catch(() => {});
   await until('the new version is downloaded', async () => await version() === 'this build' || await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r?.waiting)));
   await quit();
   await start('broken');
@@ -213,6 +217,7 @@ try {
   err = await open();
   ok(!err && await version() === 'this build', `repair: then opens offline ${err}`);
   await quit();
+  }
 } catch (e) {
   ok(false, String(e?.stack ?? e) + '\n  ' + problems.join('\n  ') + '\n  boot: ' + (await page?.textContent('#boot-text', { timeout: 1000 }).catch(() => '?')));
 } finally {

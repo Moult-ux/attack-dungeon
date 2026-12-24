@@ -77,11 +77,13 @@ const plain = (r) => r.redirected ? new Response(r.body, { status: r.status, hea
 
 // Installs made with the first version hold such a redirected page and can no longer open. Mended on the spot, from their
 // own copy: the next launch works, on the old version, even if the app is closed before the new files are downloaded.
+// The old game does not look for updates by itself: the mended page does it (LOOK).
+const LOOK = '<script>setTimeout(() => navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}), 4000)</script>';
 async function mendOlder() {
   for (const k of await caches.keys()) {
     if (!k.startsWith('cite-perchee-') || k === CACHE) continue;
     const c = await caches.open(k), r = await c.match('index.html', { ignoreVary: true });
-    if (r?.redirected) await c.put('index.html', new Response(await r.blob(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+    if (r?.redirected) await c.put('index.html', new Response(await r.text() + LOOK, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
   }
 }
 

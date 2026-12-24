@@ -20,8 +20,11 @@ export function setupPwa(): void {
   sw.register('./sw.js').then((reg) => {
     // An update downloaded during an earlier visit: switch now, while the page is still loading.
     if (reg.waiting && sw.controller) { applying = true; reg.waiting.postMessage('skip-waiting'); }
-    // Coming back to the app after a while: look for a new version (it will apply at the next launch).
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    // Look for a new version (it will apply at the next launch): once the game has started, and when coming back to the
+    // app after a while. Chrome's own check never came during a game (none seen in 48 s).
+    const look = () => { reg.update().catch(() => { /* offline */ }); };
+    setTimeout(look, 4000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
   }).catch(() => { /* no service worker: the game still runs online */ });
 
   const installed = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches
