@@ -9,6 +9,7 @@ import { meta as farceur } from './farceur/meta';
 import { meta as sorciere } from './sorciere/meta';
 import { meta as samourai } from './samourai/meta';
 import { meta as poupee } from './poupee/meta';
+import { meta as canonnier } from './canonnier/meta';
 
 export interface HeroEntry extends HeroInfo {
   /** Dynamic import: the model's code (and whatever it imports alone) is only fetched when it is chosen. */
@@ -22,6 +23,7 @@ export const HEROES: Record<HeroKey, HeroEntry> = {
   sorciere: { ...sorciere, load: () => import('./sorciere/index') },
   samourai: { ...samourai, load: () => import('./samourai/index') },
   poupee: { ...poupee, load: () => import('./poupee/index') },
+  canonnier: { ...canonnier, load: () => import('./canonnier/index') },
 };
 
 export const HERO_KEYS = Object.keys(HEROES) as HeroKey[];

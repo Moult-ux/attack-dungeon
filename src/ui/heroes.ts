@@ -51,7 +51,7 @@ export function createHeroPicker(ctx: GameContext, opts: HeroPickerOptions): Her
   });
   // three heroes or more: smaller cards, so the plate stays clear of « Jouer » and of the controls
   if (!seg && buttons.length > 2) group.classList.add('cp-many');
-  // five or more: cards in two rows of three (one row of small faces in portrait); in the pause menu, faces only,
+  // five or more: cards in two rows, four and the rest (one row of small faces in portrait); in the pause menu, faces only,
   // the chosen one's name beside its face
   if (buttons.length > 4) group.classList.add('cp-lots');
 

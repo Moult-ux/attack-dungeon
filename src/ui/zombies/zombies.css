@@ -59,7 +59,7 @@
 .cp-monde-zombies .cp-controls-small .cp-chip { font-size: .66em; }
 /* four chips do not fit the pause card: « Regarder » (obvious with a captured mouse) gives its place to « Attaquer » */
 .cp-monde-zombies .cp-controls-small .cp-chip:nth-child(2) { display: none; }
-/* the title on a computer: four chips would run under the six-hero plate — « Regarder » goes there too */
+/* the title on a computer: four chips would run under the hero plate — « Regarder » goes there too */
 @media (orientation: landscape) { .cp-monde-zombies:not(.cp-dev-touch) .cp-title .cp-controls .cp-chip:nth-child(2) { display: none; } }
 
 /* ------------------------------------------------------------------ zombie world: hide the Cité-only pieces */

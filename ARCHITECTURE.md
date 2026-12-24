@@ -59,6 +59,10 @@ cheering, timeOfDay) and calls `hero.update(frame)`; the effects then ask `hero.
   + inverted-hull ink outline), a 512² canvas atlas for the face and cloth folds; 1.85 m, 2 draw calls, 11.7 k triangles
   (both passes). Its title pose is the drawing's pointing pose; the same pose is an idle flourish in play.
   Then **`mage` — « Le Mage »**, the original KayKit hero (glTF, 1 skinned mesh, 4.5 k triangles), kept as a choice.
+  Then `farceur`, `sorciere`, `samourai`, `poupee` and **`canonnier` — « Le Canonnier »** (provisional name), from the
+  player's other drawings, in code like Le Fidèle. Le Canonnier carries a gun in each hand: his bare-handed attack looks
+  like a shot (muzzle flame + white darts, 8 extra bones) but is the same blow as everyone's; a found weapon takes his
+  right hand and the blaster goes on his back; both guns do while he glides.
 - Layout: `heroes/index.ts` = registry (`HEROES`, lazy `import()` per hero → one chunk each); `heroes/<key>/meta.ts`
   (key, French name, one-line French description — always loaded) and `heroes/<key>/index.ts`
   (`export async function createHero(ctx): Promise<HeroModel>` — lazy). Keys are the `HeroKey` union in
