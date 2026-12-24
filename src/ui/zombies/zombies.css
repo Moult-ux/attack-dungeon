@@ -76,6 +76,8 @@
 .cp-logo-zombies .cp-logo-cloud path:last-child { fill: #e9e2ff; }
 .cp-monde-zombies .cp-ribbon { background: linear-gradient(180deg, #8a6ae0 0%, #5a3cb8 100%); text-shadow: 0 .09em 0 rgba(30,10,80,.75); }
 .cp-monde-zombies .cp-ribbon::before, .cp-monde-zombies .cp-ribbon::after { background: #3f2a8c; }
+/* on a computer the long line of the arena would slip under the world plate */
+@media (min-height: 481px) and (orientation: landscape) { .cp-monde-arene .cp-ribbon { font-size: .8em; } }
 .cp-monde-zombies .cp-title .cp-controls { gap: .4em; }
 .cp-monde-zombies .cp-title .cp-chip { font-size: .78em; padding-right: .7em; }
 .cp-chip-or { display: inline-flex; align-items: center; gap: .25em; }
